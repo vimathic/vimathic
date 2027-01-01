@@ -980,6 +980,7 @@ export function bindControls(ui) {
     // a control the user had forgotten was on.
     ui.autoColor?.disable();
     ui.autoMaterial?.disable();
+    ui.autoLook?.disable();
     // FIX(night): and NIGHT, which is a mode by the same test. Nothing undoes
     // it transitively: resetParamsToDefault sweeps only registered PARAMS and
     // AutoCycler.disable() leaves a pool alone. Left on, "back to the startup
@@ -1279,8 +1280,15 @@ export function bindControls(ui) {
   const _sndParams = {
     'c': 'sndDelay', 's': 'sndTrail', 'v': 'sndSize', 'x': 'sndWidth',
     'b': 'sndSpin', 'n': 'sndLight', 'a': 'bloom',
+    // Bass and treble here too, as the level of their own voices.
+    'l': 'sndLow', 'k': 'sndHigh', 'z': 'sndHigh',
   };
-  const _dragParam = letter => (ui.soundShape?.on ? _sndParams : _fsParams)[letter];
+  // On the plate the two that shape a thread shape the plate.
+  const _plateParams = { ..._sndParams, 'c': 'sndPlate', 's': 'sndShake', 'u': 'sndWave' };
+  const _dragParam = letter => {
+    const snd = ui.soundShape;
+    return (!snd?.on ? _fsParams : snd.settings.view === 'plate' ? _plateParams : _sndParams)[letter];
+  };
   /**
    * The drag keys being held, oldest first: physical key → the map letter it
    * went down as.

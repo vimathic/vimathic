@@ -112,9 +112,10 @@ describe('the panel, the page and the code name the same things', () => {
   });
   test('the drag keys in cymatics.md are the ones in controls.js', () => {
     const src = fs.readFileSync(new URL('../src/ui/controls.js', import.meta.url), 'utf8');
-    const map = src.slice(src.indexOf('const _sndParams')).split('};')[0];
-    for (const [, name, key] of doc.matchAll(/^\| (\w+) \| <kbd>(\w)<\/kbd> \|/gm)) {
-      const id = `snd${name === 'Thickness' ? 'Width' : name}`;
+    const map = src.slice(src.indexOf('const _sndParams'), src.indexOf('const _dragParam'));
+    const ids = { Thickness: 'sndWidth', 'Grain Size': 'sndWidth', 'Plate Size': 'sndPlate', 'Slow Wave': 'sndWave' };
+    for (const [, name, key] of doc.matchAll(/^\| ([\w ]+) \| <kbd>(\w)<\/kbd> \|/gm)) {
+      const id = ids[name] ?? `snd${name}`;
       assert.ok(map.includes(`'${key.toLowerCase()}': '${id}'`), `${name} on ${key}`);
     }
   });

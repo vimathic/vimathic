@@ -116,6 +116,12 @@ export class FilmAnalyser extends FilmNode {
     for (let i = 0; i < n; i++) out[i] = this._ring[(this._at - this._size + i) & m];
   }
   getByteFrequencyData(out) {
+    const scale = 255 / (this.maxDecibels - this.minDecibels);
+    this._read(out, db => Math.max(0, Math.min(255, Math.floor((db - this.minDecibels) * scale))));
+  }
+  getFloatFrequencyData(out) { this._read(out, db => db); }
+
+  _read(out, write) {
     const n = this._size;
     if (!this._mag) {
       this._mag = new Float32Array(n / 2);
@@ -130,12 +136,10 @@ export class FilmAnalyser extends FilmNode {
     // The smoothing is per READ, and the app reads 60 times a second. At 30
     // frames a second the same constant would smear twice as long.
     const tau = Math.pow(this.smoothingTimeConstant, 60 / this._ctx.readsPerSecond);
-    const scale = 255 / (this.maxDecibels - this.minDecibels);
     for (let i = 0; i < out.length && i < n / 2; i++) {
       const v = Math.hypot(this._re[i], this._im[i]) / n;
       this._mag[i] = tau * this._mag[i] + (1 - tau) * v;
-      const db = this._mag[i] > 0 ? 20 * Math.log10(this._mag[i]) : -1000;
-      out[i] = Math.max(0, Math.min(255, Math.floor((db - this.minDecibels) * scale)));
+      out[i] = write(this._mag[i] > 0 ? 20 * Math.log10(this._mag[i]) : -1000);
     }
   }
 }

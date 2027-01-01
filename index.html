@@ -181,7 +181,7 @@
 
     /* CYMATICS: each engine shows its own controls. .fm-only is put on the
        formula engine's rows by src/ui/sound-shape-ui.js. */
-    body:not(.sound-on) .snd-only,body.sound-on .fm-only{display:none!important}
+    body:not(.sound-on) .snd-only,body.sound-on .fm-only,body.plate-on .pt-only,body:not(.plate-on) .pl-only{display:none!important}
     .engine-row{display:flex;align-items:center;justify-content:space-between;gap:10px;
       margin:10px 0 4px;padding:2px 2px;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
     .engine-row #engine-name{font-size:12px;letter-spacing:1px;color:#99a;transition:color .25s}
@@ -1159,19 +1159,25 @@
 
     <div class="sec snd-only">▸ CYMATICS</div>
     <div class="snd-only" id="sound-shape-wrap">
-      <div style="font-size:8px;color:#778;margin:0 0 5px;line-height:1.5">The sound draws itself: each point is the wave now, a moment ago, and two moments ago.</div>
+      <div class="mode-btns">
+        <button id="snd-portrait" class="mbtn" title="The wave traced in space">∿ PORTRAIT</button>
+        <button id="snd-plate-view" class="mbtn" title="Sand on a metal plate shaken by the notes">▦ PLATE</button>
+        <button id="snd-auto" class="autobtn" title="AUTO — changes the look by itself: every 16 bars while music plays, every 20 seconds while it doesn't. Your voices, size and light stay">⟳ AUTO</button>
+      </div>
+      <div id="snd-about" style="font-size:9px;color:#889;margin:0 0 5px;line-height:1.5"></div>
+      <div id="snd-note" class="pl-only" style="font-size:11px;color:var(--green);min-height:15px;font-family:monospace" aria-live="off"></div>
       <div class="mode-btns">
         <button id="snd-low"  class="mbtn" title="30–200 Hz">BASS</button>
         <button id="snd-mid"  class="mbtn" title="200–2000 Hz">MIDS</button>
         <button id="snd-high" class="mbtn" title="2–10 kHz, drawn as sparks">HIGHS</button>
-        <button id="snd-mix"  class="mbtn" title="The whole mix, unfiltered">FULL MIX</button>
+        <button id="snd-mix"  class="mbtn pt-only" title="The whole mix, unfiltered">FULL MIX</button>
       </div>
-      <div class="mode-btns">
+      <div class="mode-btns pt-only">
         <button id="snd-line" class="mbtn" title="A line of light">∿ LINE</button>
         <button id="snd-tube" class="mbtn" title="A solid wire with a surface material; the highs become beads">◍ TUBE</button>
         <button id="snd-dots" class="mbtn" title="Every point of the sound on its own">◌ DOTS</button>
       </div>
-      <div class="cg" id="snd-fx-wrap"><label>Line Style</label>
+      <div class="cg pt-only" id="snd-fx-wrap"><label>Line Style</label>
         <select id="snd-fx">
           <option value="classic" selected>Classic (clean line)</option>
           <option value="scope">Oscilloscope (bright where slow)</option>
@@ -1182,7 +1188,7 @@
           <option value="aurora">Aurora (flowing palette)</option>
           <option value="trails">Trails (light painting)</option>
         </select></div>
-      <div class="cg" id="snd-material-wrap" style="display:none"><label>Tube Material</label>
+      <div class="cg pt-only" id="snd-material-wrap" style="display:none"><label>Tube Material</label>
         <select id="snd-material">
           <option value="metal" selected>Metal</option>
           <option value="matte">Matte (flat)</option>
@@ -1191,29 +1197,45 @@
           <option value="velvet">Velvet</option>
           <option value="glass">Glass</option>
         </select></div>
-      <div class="cg"><label title="Which property of the sound the palette shows">Colour Shows</label>
+      <div class="cg pt-only"><label title="Which property of the sound the palette shows">Colour Shows</label>
         <select id="snd-colour">
           <option value="time" selected>Time (then to now)</option>
           <option value="loud">Loudness (quiet to loud)</option>
           <option value="motion">Motion (slow to fast)</option>
         </select></div>
-      <div class="mode-btns">
+      <div class="mode-btns pt-only">
         <button id="snd-nested" class="mbtn" title="One figure inside another">◎ NESTED</button>
         <button id="snd-row" class="mbtn" title="Figures side by side">∘∘∘ ROW</button>
         <button id="snd-stereo" class="mbtn" title="Left and right each draw their own figure. Mono: the two coincide">L/R STEREO</button>
       </div>
-      <div class="cg"><label title="1.00 is measured from the sound: the delay at which a pure tone is round">Delay <span id="snd-delay-v" class="vd">1.00</span></label>
+      <div class="cg pl-only"><label title="How many of the strongest notes shake the plate at once">Notes <span id="snd-notes-v" class="vd">1</span></label>
+        <input type="range" id="snd-notes" min="1" max="6" step="1" value="1"></div>
+      <div class="cg pl-only"><label title="A larger plate answers lower and draws finer figures">Plate Size <span id="snd-plate-v" class="vd">45 cm</span></label>
+        <input type="range" id="snd-plate" min="0.5" max="2.5" step="0.05" value="1.5"></div>
+      <div class="cg pl-only"><label title="How hard the plate is driven">Shake <span id="snd-shake-v" class="vd">1</span></label>
+        <input type="range" id="snd-shake" min="0.2" max="2" step="0.05" value="1"></div>
+      <div class="cg pl-only"><label title="The bending of the plate, slowed down and made large enough to see">Slow Wave <span id="snd-wave-v" class="vd">0.25</span></label>
+        <input type="range" id="snd-wave" min="0" max="1" step="0.05" value="0.25"></div>
+      <div class="cg pl-only"><label title="How much sand is on the plate">Sand <span id="snd-sand-v" class="vd">0.8</span></label>
+        <input type="range" id="snd-sand" min="0.1" max="1" step="0.05" value="0.9"></div>
+      <div class="cg pt-only"><label title="1.00 is measured from the sound: the delay at which a pure tone is round">Delay <span id="snd-delay-v" class="vd">1.00</span></label>
         <input type="range" id="snd-delay" min="0.2" max="3" step="0.05" value="1"></div>
-      <div class="cg"><label title="How much of the past stays on screen">Trail <span id="snd-trail-v" class="vd">1.00</span></label>
+      <div class="cg pt-only"><label title="How much of the past stays on screen">Trail <span id="snd-trail-v" class="vd">1.00</span></label>
         <input type="range" id="snd-trail" min="0.25" max="1.6" step="0.05" value="1"></div>
       <div class="cg"><label>Size <span id="snd-size-v" class="vd">1.00</span></label>
         <input type="range" id="snd-size" min="0.4" max="2" step="0.05" value="1"></div>
-      <div class="cg"><label>Thickness <span id="snd-width-v" class="vd">1.00</span></label>
+      <div class="cg"><label><span id="snd-width-name">Thickness</span> <span id="snd-width-v" class="vd">1.00</span></label>
         <input type="range" id="snd-width" min="0.4" max="4" step="0.05" value="1"></div>
       <div class="cg"><label>Spin <span id="snd-spin-v" class="vd">0.30</span></label>
         <input type="range" id="snd-spin" min="0" max="1.5" step="0.05" value="0.3"></div>
       <div class="cg"><label>Light <span id="snd-light-v" class="vd">1.00</span></label>
         <input type="range" id="snd-light" min="0.2" max="2" step="0.05" value="1"></div>
+      <div class="cg"><label title="Size and light of this voice; on the plate, how much its notes count">Bass Level <span id="snd-lowLevel-v" class="vd">1.00</span></label>
+        <input type="range" id="snd-lowLevel" min="0.2" max="2" step="0.05" value="1"></div>
+      <div class="cg"><label title="Size and light of this voice; on the plate, how much its notes count">Mids Level <span id="snd-midLevel-v" class="vd">1.00</span></label>
+        <input type="range" id="snd-midLevel" min="0.2" max="2" step="0.05" value="1"></div>
+      <div class="cg"><label title="Size and light of this voice; on the plate, how much its notes count">Highs Level <span id="snd-highLevel-v" class="vd">1.00</span></label>
+        <input type="range" id="snd-highLevel" min="0.2" max="2" step="0.05" value="1"></div>
       <button id="snd-reset" title="Cymatics settings only">RESET CYMATICS</button>
     </div>
 
@@ -1673,9 +1695,9 @@
       <summary>ADVANCED</summary>
 
       <div class="sec xp">▸ AUDIO SENSITIVITY</div>
-      <div class="cg xp"><label>Bass Sensitivity <span id="bsv" class="vd">1.20</span></label>
+      <div class="cg xp fm-only"><label>Bass Sensitivity <span id="bsv" class="vd">1.20</span></label>
         <input type="range" id="bass-sens" min="0" max="2.5" step="0.05" value="1.2"></div>
-      <div class="cg xp"><label>Treble Sensitivity <span id="tsv" class="vd">1.00</span></label>
+      <div class="cg xp fm-only"><label>Treble Sensitivity <span id="tsv" class="vd">1.00</span></label>
         <input type="range" id="treble-sens" min="0" max="2.5" step="0.05" value="1.0"></div>
       <!-- ── Track name overlay toggle ──────────────────────────────────── -->
       <label style="display:flex;align-items:center;gap:7px;cursor:pointer;padding:4px 0;user-select:none">

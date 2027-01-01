@@ -21,6 +21,7 @@
 
 import * as THREE from 'three';
 import { PALETTE_GLSL, STUDIO_GLSL } from './shaders.js';
+import { PlateView, NOTE_FFT } from './plate-view.js';
 import { SOUND_CHOICES, SOUND_DEFAULTS, cleanSoundSettings } from './sound-settings.js';
 
 /**
@@ -287,6 +288,8 @@ export class SoundShape {
     this.onChange = null;   // the panel's painter
     this._taps = null;      // filters + analysers, alive only while the mode is on
     this._tapRoot = null;
+    this.plate = null;
+    this._noteTap = null;
     this._savedTrail = null;
     this._mix = 0;          // 0 the thread on the body, 1 the sound
     this._angle = 0;
@@ -297,9 +300,10 @@ export class SoundShape {
 
   /** Merge settings; entering and leaving the mode happens here and only here. */
   set(patch) {
-    const was = this.settings.on;
+    const was = this.settings.on, view = this.settings.view;
     this.settings = cleanSoundSettings({ ...this.settings, ...patch });
     if (this.settings.on !== was) this.settings.on ? this._enter() : this._beginLeave();
+    else if (this.active && this.settings.view !== view) this._changeView();
     this.onChange?.();
     return this.settings;
   }
@@ -348,6 +352,21 @@ export class SoundShape {
     });
   }
 
+  /** Made the first time it is wanted: its modes take a moment to compute. */
+  _needPlate() {
+    if (this.plate || this.settings.view !== 'plate') return;
+    this.plate = new PlateView(this.render, this.render.isMobile);
+    this.scene.add(this.plate.group);
+  }
+
+  /** From one view to the other: sand falls in, or the thread grows from a point. */
+  _changeView() {
+    this._mix = 0;
+    this._needPlate();
+    if (this.settings.view === 'plate') this.plate.arriveFrom(null);
+    else for (const L of this.layers) L.from = null;
+  }
+
   // ── Entering and leaving ──────────────────────────────────────────────────
 
   _enter() {
@@ -392,11 +411,13 @@ export class SoundShape {
   _windOnBody() {
     for (const L of this.layers) L.from = null;
     const mesh = this.render.gpuMesh, pos = mesh?.geometry?.attributes?.position;
-    if (!pos || this.render.modelMeshes?.length) return;
+    this._needPlate();
+    if (!pos || this.render.modelMeshes?.length) { this.plate?.arriveFrom(null); return; }
     mesh.updateWorldMatrix?.(true, false);
     const v = new Float32Array(pos.count * 3), p = new THREE.Vector3();
     for (let i = 0; i < pos.count; i++) p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).toArray(v, i * 3);
-    for (const L of this.layers) L.from = windThread(v, L.def.n);
+    if (this.settings.view === 'plate') this.plate.arriveFrom(v);
+    else for (const L of this.layers) L.from = windThread(v, L.def.n);
   }
 
   /**
@@ -424,6 +445,8 @@ export class SoundShape {
       try { this._tapRoot.disconnect(t.head); } catch (_) {}
       for (const node of t.nodes) { try { node.disconnect(); } catch (_) {} }
     }
+    try { this._tapRoot.disconnect(this._noteTap); } catch (_) {}
+    this._noteTap = null;
     this._taps = this._tapRoot = null;
   }
 
@@ -459,6 +482,10 @@ export class SoundShape {
       const buf = () => new Float32Array(def.fft);
       return { head: nodes[0], nodes, an: [mono, left, right], buf: [buf(), buf(), buf()] };
     });
+    this._noteTap = ctx.createAnalyser();
+    this._noteTap.fftSize = NOTE_FFT;
+    this._noteTap.smoothingTimeConstant = 0.5;
+    root.connect(this._noteTap);
     this._tapRoot = root;
     return true;
   }
@@ -553,10 +580,26 @@ export class SoundShape {
 
     // Nothing plays yet: the thread waits on the body, and lets go at the first
     // sound. Leaving, it winds back.
-    const goal = this.on ? (live || this.layers.some(L => L.drawn) ? 1 : 0) : 0;
+    const plate = S.view === 'plate';
+    const goal = this.on ? (plate || live || this.layers.some(L => L.drawn) ? 1 : 0) : 0;
     const step = dt / (goal ? 1.5 : 0.8);
     this._mix = goal > this._mix ? Math.min(goal, this._mix + step) : Math.max(goal, this._mix - step);
     if (!this.on && this._mix <= 0) { this._finishLeave(); return; }
+
+    this.group.visible = !plate;
+    if (this.plate) this.plate.group.visible = plate;
+    if (plate) {
+      let level = 0;
+      if (live) {
+        const b = (this._lvl ??= new Float32Array(2048));
+        this._noteTap.getFloatTimeDomainData(b);
+        for (const v of b) level += v * v;
+        level = Math.sqrt(level / b.length);
+      }
+      this.plate.update(dt, { S, an: live ? this._noteTap : null, sampleRate: this.audio.audioCtx?.sampleRate, level,
+        mix: this._mix, angle: this._angle, aspect: cam.aspect, px: this._shared.uPx.value, bloom });
+      return;
+    }
 
     const shown = this.layers.filter(L => S[L.def.id]);
     this.layers.forEach((L, i) => {
@@ -564,7 +607,7 @@ export class SoundShape {
       if (!L.g.visible) return;
       const k = shown.indexOf(L), wide = view * 0.8 / Math.max(3, shown.length);
       const wantX = row ? (k - (shown.length - 1) / 2) * wide : 0;
-      const wantR = (row ? wide * 0.42 : L.def.r * Math.min(1, cam.aspect)) * S.size;
+      const wantR = (row ? wide * 0.42 : L.def.r * Math.min(1, cam.aspect)) * S.size * (S[`${L.def.id}Level`] ?? 1);
       L.x += (wantX - L.x) * ease;
       L.scale += (wantR - L.scale) * (L.drawn ? ease : 1);
       // The row lies across the view, whichever way the camera has gone, and
@@ -635,7 +678,9 @@ export class SoundShape {
       u.uAlpha.value = v.expo * S.light * (S.stereo ? 0.6 : 1) * (0.3 + 0.7 * this._mix)
         // A voice that has gone quiet fades as it shrinks, instead of ending as a
         // bright dot with all its light in one place.
-        * Math.min(1, (v.path.rms / 0.22) ** 2);
+        * Math.min(1, (v.path.rms / 0.22) ** 2)
+        // A voice's level is its size and its light: turned down, it steps back.
+        * Math.min(1.5, S[`${L.def.id}Level`] ?? 1);
     }
     const blending = solid ? THREE.NormalBlending : THREE.AdditiveBlending;
     if (m.blending !== blending) { m.blending = blending; m.needsUpdate = true; }

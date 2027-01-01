@@ -7,6 +7,8 @@
 
 // sound-shape-ui.js — the Formulas / Cymatics switch and its settings.
 
+import { PLATE } from '../chladni.js';
+import { AutoCycler } from './auto-cycle.js';
 import { SOUND_DEFAULTS, SOUND_LOOKS, SOUND_RANGES, randomLook } from '../sound-settings.js';
 
 const $ = id => document.getElementById(id);
@@ -23,6 +25,9 @@ function tagFormulaRows() {
     el.classList.add('fm-only');
     el = el.nextElementSibling;
   }
+  // ADVANCED: a model and a shader are bodies for a formula.
+  $('model-drop-zone')?.closest('details')?.classList.add('fm-only');
+  $('btn-open-editor')?.closest('details')?.classList.add('fm-only');
 }
 
 export function bindSoundShapeUI(ui, sound) {
@@ -31,11 +36,18 @@ export function bindSoundShapeUI(ui, sound) {
 
   const paint = () => {
     const S = sound.settings;
+    const plate = S.view === 'plate';
     document.body.classList.toggle('sound-on', S.on);
+    document.body.classList.toggle('plate-on', plate);
+    $('snd-about').textContent = plate
+      ? 'A metal plate shaken by the notes you hear. The sand gathers where the plate stands still.'
+      : 'The sound draws itself: each point is the wave now, a moment ago, and two moments ago.';
+    $('snd-width-name').textContent = plate ? 'Grain Size' : 'Thickness';
     $('engine-sound').checked = S.on;
     $('engine-name').textContent = S.on ? 'Cymatics' : 'Formulas';
     const lit = {
       'snd-low': S.low, 'snd-mid': S.mid, 'snd-high': S.high, 'snd-mix': S.mix,
+      'snd-portrait': !plate, 'snd-plate-view': plate,
       'snd-stereo': S.stereo,
       'snd-line': S.style === 'line', 'snd-tube': S.style === 'tube', 'snd-dots': S.style === 'dots',
       'snd-nested': S.layout === 'nested', 'snd-row': S.layout === 'row',
@@ -50,7 +62,8 @@ export function bindSoundShapeUI(ui, sound) {
     $('snd-material-wrap').style.display = S.style === 'tube' ? '' : 'none';
     for (const k of Object.keys(SOUND_RANGES)) {
       $(`snd-${k}`).value = S[k];
-      $(`snd-${k}-v`).textContent = S[k].toFixed(2);
+      $(`snd-${k}-v`).textContent = k === 'notes' ? String(S[k])
+        : k === 'plate' ? `${Math.round(S[k] * PLATE.side * 100)} cm` : S[k].toFixed(2);
     }
   };
 
@@ -91,8 +104,26 @@ export function bindSoundShapeUI(ui, sound) {
     const { name, ...patch } = SOUND_LOOKS[look];
     ui.setSoundShape(patch);
     ui._showToast?.(`∿ ${name}`);
+    ui.autoLook?.defer();
   };
-  ui.randomSoundLook = () => ui.setSoundShape(randomLook());
+  ui.randomSoundLook = () => { ui.setSoundShape(randomLook(Math.random, sound.settings.view)); ui.autoLook?.defer(); };
+  // The cadence of AUTO MATERIAL: twice the colours', or the two together strobe.
+  ui.autoLook = new AutoCycler({
+    pool: SOUND_LOOKS.map((_, i) => i), current: () => look,
+    isPlaying: () => !!ui.audio.isPlaying, bpm: () => ui.audio.estimatedBpm,
+    canFire: () => sound.on,
+    apply: i => { look = i; const { name, ...patch } = SOUND_LOOKS[i]; ui.setSoundShape(patch); },
+    bars: 16, idleMs: 20000,
+    onToggle: on => $('snd-auto').classList.toggle('active', on),
+  });
+  $('snd-auto').addEventListener('click', () => ui.autoLook.toggle());
+  $('snd-portrait').addEventListener('click', () => ui.setSoundShape({ view: 'portrait' }));
+  $('snd-plate-view').addEventListener('click', () => ui.setSoundShape({ view: 'plate' }));
+  // Which notes are on the plate now. Four times a second is as fast as it reads.
+  setInterval(() => {
+    const text = sound.on && sound.settings.view === 'plate' && ui.audio.isPlaying ? sound.plate?.label || '…' : '';
+    if ($('snd-note').textContent !== text) $('snd-note').textContent = text;
+  }, 250);
 
   for (const v of ['line', 'tube', 'dots']) $(`snd-${v}`).addEventListener('click', () => ui.setSoundShape({ style: v }));
   for (const k of ['fx', 'material', 'colour']) $(`snd-${k}`).addEventListener('change', e => ui.setSoundShape({ [k]: e.target.value }));
@@ -101,6 +132,6 @@ export function bindSoundShapeUI(ui, sound) {
   for (const k of Object.keys(SOUND_RANGES)) {
     $(`snd-${k}`).addEventListener('input', e => ui.setSoundShape({ [k]: +e.target.value }));
   }
-  $('snd-reset').addEventListener('click', () => ui.setSoundShape({ ...SOUND_DEFAULTS, on: true }));
+  $('snd-reset').addEventListener('click', () => ui.setSoundShape({ ...SOUND_DEFAULTS, on: true, view: sound.settings.view }));
   paint();
 }
