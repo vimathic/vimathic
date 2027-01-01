@@ -15,6 +15,10 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Added
 
+- **🎬 FILM** — a button in the Clip Player that makes a video of the steps, or
+  of the look on screen, frame by frame: smooth on any computer, in 1080p, 720p,
+  vertical or square, with the track in the file if asked. MP4 where the browser
+  can write it, WebM otherwise. See `documents/recording.md`.
 - **Cymatics** — a switch under the playlist (hotkey M) from Formulas to a mode
   with no formula: the sound draws its own figure by delay embedding. Line with
   eight styles, tube with six materials, dots; colour by time, loudness or

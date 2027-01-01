@@ -42,6 +42,10 @@ export function bindFilmModal(ui, film, { release }) {
     once.disabled = !clip;
     if (!clip && $('film-length').value === 'steps') $('film-length').value = '60';
     $('film-rights').hidden = !$('film-music').checked;
+    // The bundled track has terms of its own — see NOTICE.md.
+    $('film-rights').textContent = ui.audio.curFile?.name === 'Stilicium.mp3'
+      ? 'Stilicium, the built-in track, is © S. Melentyev. Sharing a film with it needs the author\'s written permission.'
+      : 'With the music in it, the film is also a copy of the track. Share it only if you have the right to that track.';
     const p = plan();
     const bad = !track || !Number.isFinite(p.start) || !(p.seconds > 0.5);
     $('film-go').disabled = bad;

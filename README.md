@@ -308,7 +308,7 @@ The license covers the code; it grants no rights to the VIMATHIC name or logo.
 **Contributions:** by opening a pull request, you license your contribution under the
 MIT License, the same as the rest of the project. See [CONTRIBUTING.md](./CONTRIBUTING.md).
 
-Uses Three.js, gif.js, micromark, micromark-extension-gfm-table, Vite, and vite-plugin-singlefile — all MIT.
+Uses Three.js, gif.js, mp4-muxer and webm-muxer, micromark, micromark-extension-gfm-table, Vite, and vite-plugin-singlefile — all MIT.
 See [NOTICE.md](./NOTICE.md) for full third-party attributions.
 
 ### Bundled audio
