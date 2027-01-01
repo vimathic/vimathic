@@ -422,6 +422,36 @@ export function splatToLattice(values, ax, az, g, extent) {
 // they would get from a smooth estimator applied to a flat face: honest, and
 // the same graceful degradation the K → G → H cascade already performs.
 
+/**
+ * The surface area each vertex stands for: a third of every triangle it is in.
+ *
+ * buildBandMap equalises so that every band gets the same share of the surface.
+ * Counting VERTICES only does that on an evenly spaced mesh. A sphere's poles
+ * hold as many vertices per ring as its equator, and a cap is a fan of a few
+ * large triangles, so the count hands bands to where the mesh is dense.
+ *
+ * @returns {?Float32Array} one area per vertex, null when there is no surface
+ */
+export function buildVertexAreas(p, index) {
+  if (!p || p.length < 9) return null;
+  const V = p.length / 3, out = new Float32Array(V);
+  const T = Math.floor((index ? index.length : V) / 3);
+  let total = 0;
+  for (let t = 0; t < T; t++) {
+    const a = index ? index[t * 3] : t * 3;
+    const b = index ? index[t * 3 + 1] : t * 3 + 1;
+    const c = index ? index[t * 3 + 2] : t * 3 + 2;
+    if (a >= V || b >= V || c >= V) continue;
+    const ux = p[b * 3] - p[a * 3], uy = p[b * 3 + 1] - p[a * 3 + 1], uz = p[b * 3 + 2] - p[a * 3 + 2];
+    const vx = p[c * 3] - p[a * 3], vy = p[c * 3 + 1] - p[a * 3 + 1], vz = p[c * 3 + 2] - p[a * 3 + 2];
+    const s = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 6;
+    if (!Number.isFinite(s)) continue;
+    out[a] += s; out[b] += s; out[c] += s;
+    total += s * 3;
+  }
+  return total > 0 ? out : null;
+}
+
 /** How far the body may move a point, in bands out of 24. */
 export const BODY_SHIFT_BANDS = 4;
 
@@ -551,6 +581,9 @@ export function applyBodyShift(u, bodyK) {
  * @param {number} extent        half-width the lattice covers, in world units
  * @param {{x: Float32Array, z: Float32Array, R: number, k: ?Float32Array,
  *          ax: ?Float32Array, az: ?Float32Array}} verts
+ *        w is the surface area per vertex from buildVertexAreas, or absent to
+ *        count vertices.
+ *
  *        k is the body's own curvature term from buildBodyCurvature, in
  *        [-1, 1], or null/absent for a body that has no curvature texture.
  *
@@ -646,7 +679,9 @@ export function buildBandMap(field, g, extent, verts) {
   let conf = 0;
   for (const [name, fn] of [['K', estimatorK], ['G', estimatorG], ['H', estimatorH]]) {
     if (conf >= 0.999) break;
-    const raw = fn(field, g, s, BOX_R);
+    // BOX_R is in cells of the 65-cell lattice. Scaled, so a finer lattice
+    // smooths over the same distance on the body.
+    const raw = fn(field, g, s, Math.round(BOX_R * (g - 1) / (ANALYSIS_GRID - 1)));
     // A formula that returns NaN or Infinity somewhere (a pole, a domain edge)
     // contaminates its whole box neighbourhood. Those cells are counted, and if
     // there are enough of them the stage is refused outright rather than having
@@ -712,17 +747,21 @@ export function buildBandMap(field, g, extent, verts) {
   const tie = span * 1e-3;
   for (let i = 0; i < V; i++) eV[i] += tie * radialU(verts.x[i], verts.z[i], verts.R);
 
-  const hist = new Int32Array(BINS);
+  // Weighted by surface area when the caller knows it, by vertex count when not.
+  const w = (verts.w && verts.w.length === V) ? verts.w : null;
+  let total = 0;
+  const hist = new Float64Array(BINS);
   const bin = new Int32Array(V);
   const kb = (BINS - 1) / (span + tie);
   for (let i = 0; i < V; i++) {
     let b = Math.round((eV[i] - lo) * kb);
     if (!(b >= 0)) b = 0; else if (b > BINS - 1) b = BINS - 1;
-    bin[i] = b; hist[b]++;
+    const wi = w ? w[i] : 1;
+    bin[i] = b; hist[b] += wi; total += wi;
   }
   const cdf = new Float32Array(BINS);
   let run = 0;
-  for (let b = 0; b < BINS; b++) { const c = hist[b]; cdf[b] = (run + c * 0.5) / V; run += c; }
+  for (let b = 0; b < BINS; b++) { const c = hist[b]; cdf[b] = (run + c * 0.5) / total; run += c; }
 
   // Blend toward the radius rule by confidence: a field the cascade barely
   // understood keeps most of the old behaviour rather than inventing structure.

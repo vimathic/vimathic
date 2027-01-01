@@ -59,7 +59,7 @@ import {
   catalogueEntry,
   FIELD_EXTENT,
 } from './math-collections.js';
-import { buildBandMap, buildBodyCurvature, splatToLattice, ANALYSIS_GRID } from './band-map.js';
+import { buildBandMap, buildBodyCurvature, buildVertexAreas, splatToLattice, ANALYSIS_GRID } from './band-map.js';
 import { BAND_PAN_TILT } from './audio.js';
 
 /**
@@ -1510,6 +1510,8 @@ export class MathVisualizer {
       this._pristinePositions, this._pristineNormals,
       geo.index ? geo.index.array : null);
     this._uploadBodyCurv(geo, n);
+    this._vertexAreas = buildVertexAreas(
+      this._pristinePositions, geo.index ? geo.index.array : null);
 
     // Which bodies the field may follow, decided by measurement rather than by
     // shape name — names change, and round 10 spent a wave on that lesson.
@@ -2047,7 +2049,7 @@ export class MathVisualizer {
       // was updated, and the symptom would be the CPU and GPU paths laying the
       // spectrum out differently on one shape under one slider.
       const k = (this._bodyCurv && this._bodyCurv.length === V) ? this._bodyCurv : null;
-      const { u, r, tb } = buildBandMap(field, ANALYSIS_GRID, FIELD_EXTENT, { x, z, R, k, ax, az });
+      const { u, r, tb } = buildBandMap(field, ANALYSIS_GRID, FIELD_EXTENT, { x, z, R, k, ax, az, w: this._vertexAreas });
       this._bandMap = u;
       this._bandMapR = r;
       this._bandMapTb = tb;

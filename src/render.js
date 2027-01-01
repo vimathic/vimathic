@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GpuBandMap } from './gpu-band-map.js';
 import { OrbitControls }   from 'three/examples/jsm/controls/OrbitControls.js';
 import { EffectComposer }  from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass }      from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -2311,6 +2312,12 @@ export class RenderEngine {
     // formula path is active no mode is on screen no matter what uMode says —
     // and a crossfade may only fade from something that was actually seen.
     this._gpuModeWasShown = this.U.uMathMode.value === 0;
+
+    // The shader modes' own character map. Only while it will be read.
+    if (this._gpuModeWasShown && this.U.uBandDepth?.value > 0 && this.U.uBandMode?.value === 1) {
+      (this._gpuBands ??= new GpuBandMap(this.renderer)).sync(
+        this.gpuMesh.geometry, this.U.uMode.value, this.U.uModeNext.value, this.U.uBandR.value);
+    }
 
     // Advance grain noise time
     if (this.filmGrainVigPass.enabled) {

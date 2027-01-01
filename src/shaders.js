@@ -152,6 +152,9 @@ attribute float aBand;
 // In [-1, 1]; 0 means this body has no curvature texture to spend, which is the
 // honest answer for a plane and for every flat-shaded polyhedron.
 attribute float aBodyK;
+// (current, next) band coordinate of a GPU mode, plus one; 0 when there is no
+// map. Built by src/gpu-band-map.js with the same law the CPU formulas use.
+attribute vec2 aBandG;
 // 1 while the points proxy is the thing being drawn, 0 otherwise — set beside
 // uPointSize in setVizModeGPU, for the same reason and with the same lifetime.
 // It cannot be inferred inside the shader: uPtStyle is 0 both outside PTS and
@@ -566,9 +569,15 @@ float bandCoordOfMode(int mode, vec2 xz, float a, float wi){
  * name so a change to one names the other.
  */
 float bandTermOfMode(vec2 xz, float a, float wi, float T, float bodyK, out float uOut){
-  float u = bandCoordOfMode(uMode, xz, a, wi);
-  if (uModeBlend > 0.) u = mix(u, bandCoordOfMode(uModeNext, xz, a, wi), uModeBlend);
-  u = clamp(u + (4.0 / 23.0) * bodyK, 0., 1.);
+  float u;
+  if (aBandG.x > 0.) {
+    // The body's shift is already in it: buildBandMap applies it.
+    u = mix(aBandG.x, aBandG.y, uModeBlend) - 1.;
+  } else {
+    u = bandCoordOfMode(uMode, xz, a, wi);
+    if (uModeBlend > 0.) u = mix(u, bandCoordOfMode(uModeNext, xz, a, wi), uModeBlend);
+    u = clamp(u + (4.0 / 23.0) * bodyK, 0., 1.);
+  }
   // Handed back rather than recomputed by the caller: the coordinate costs
   // eight ladder evaluations, and the colour tint needs exactly the one the
   // displacement used. Two evaluations would be two layouts on one body.
