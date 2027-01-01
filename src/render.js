@@ -1660,6 +1660,21 @@ export const uiColor = hex => new THREE.Color().setRGB(
   THREE.LinearSRGBColorSpace,
 );
 
+/**
+ * A proxy geometry is about to borrow another body's attributes: free what the
+ * last one left on the card.
+ *
+ * three frees a buffer through the geometry it was DRAWN with. In PTS and ROWS
+ * the mesh itself is hidden and only the proxy is drawn, so disposing the old
+ * body freed nothing, and its buffers stayed for the life of the tab: measured,
+ * 3.5 MB a shape on average in PTS, which is the mode the app opens in. A clip
+ * that changes shape every few seconds could fill a card in an evening.
+ */
+function releaseBuffers(g, src) {
+  const was = g.attributes.position;
+  if (was && was !== src.attributes.position) g.dispose();
+}
+
 export class RenderEngine {
   // ── Surface material presets ──────────────────────────────────────────
   // Each preset is the four FS reflection scalars plus an `on` flag.
@@ -2320,6 +2335,7 @@ export class RenderEngine {
     if (this._gpuModeWasShown && this.U.uBandDepth?.value > 0 && this.U.uBandMode?.value === 1) {
       (this._gpuBands ??= new GpuBandMap(this.renderer)).sync(
         this.gpuMesh.geometry, this.U.uMode.value, this.U.uModeNext.value, this.U.uBandR.value);
+      this._shareBandMap();
     }
 
     // Advance grain noise time
@@ -2731,6 +2747,20 @@ export class RenderEngine {
   }
 
   /**
+   * The shader modes' band map is attached to the mesh after the proxies have
+   * copied its attributes. Without this the points and the grid lines never saw
+   * it and fell back on the in-shader estimate: another layout than the surface
+   * wears, at eight extra formulas per vertex.
+   */
+  _shareBandMap() {
+    const src = this.gpuMesh.geometry.attributes, map = src.aBandG;
+    for (const g of [this._ptsGeo, this._wireLinesGeo]) {
+      if (!g || g.attributes.position !== src.position || g.attributes.aBandG === map) continue;
+      if (map) g.setAttribute('aBandG', map); else g.deleteAttribute('aBandG');
+    }
+  }
+
+  /**
    * The geometry the POINTS proxy draws: the mesh's own attribute buffers,
    * without the mesh's index.
    *
@@ -2760,6 +2790,7 @@ export class RenderEngine {
     const g = this._ptsGeo ??= new THREE.BufferGeometry();
     // A shape swap can drop an attribute (not every body carries aBandU), and a
     // stale one left behind would be read against the new positions.
+    releaseBuffers(g, src);
     for (const name of Object.keys(g.attributes)) {
       if (!src.attributes[name]) g.deleteAttribute(name);
     }
@@ -3052,6 +3083,7 @@ export class RenderEngine {
     const g = this._wireLinesGeo ??= new THREE.BufferGeometry();
     // Re-pointed onto whatever the mesh carries now, exactly as _pointsGeometry
     // does: a stale attribute left behind would be read against new positions.
+    releaseBuffers(g, src);
     for (const name of Object.keys(g.attributes)) {
       if (!src.attributes[name]) g.deleteAttribute(name);
     }

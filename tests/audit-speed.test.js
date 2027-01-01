@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 globalThis.requestAnimationFrame ??= () => 0;
 const { MATH_COLLECTIONS, getFormula, generateSurfaceFromFormula, generateCollapseScalarField, collapseChart, vertexNormals } = await import('../src/math-collections.js');
-const { inlineWorker, WORKER_SOURCE_ID } = await import('../plugins/vimathic-inline-worker.js');
+const { inlineWorker, inlineScreen, WORKER_SOURCE_ID, SCREEN_SOURCE_ID } = await import('../plugins/vimathic-inline-worker.js');
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 describe('a remembered number is the number', () => {
@@ -81,6 +81,13 @@ describe('the worker serves every mode, from wherever the page was opened', () =
     assert.throws(() => inlineWorker(page, 'a="</script>"')); assert.throws(() => inlineWorker('<p>', 'x'));
     assert.ok(read('src/math-visualizer.js').includes(`'${WORKER_SOURCE_ID}'`));
   });
+});
+
+test('the second screen travels inside the page and comes out the page it was', () => {
+  const page = read('second-screen.html'), out = inlineScreen('<html><body></body></html>', page);
+  const text = out.slice(out.indexOf('>', out.indexOf(`id="${SCREEN_SOURCE_ID}"`)) + 1, out.indexOf('</script>'));
+  assert.equal(text.replaceAll('<\\/', '</'), page.replace(/<!--[\s\S]*?-->/g, ''));
+  assert.ok(read('src/outputs.js').includes(`'${SCREEN_SOURCE_ID}'`));
 });
 
 describe('found on the way', () => {

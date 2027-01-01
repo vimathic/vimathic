@@ -547,7 +547,8 @@ export class AudioEngine {
       }
       // Chromium auto-suspends contexts created before the first user
       // gesture. Resuming here is the canonical fix.
-      if (this.audioCtx.state === 'suspended') await this.audioCtx.resume();
+      // 'interrupted' too: where an iPhone leaves it after a call or an alarm.
+      if (this.audioCtx.state !== 'running' && this.audioCtx.state !== 'closed') await this.audioCtx.resume();
     } catch (e) {
       console.warn('AudioContext failed:', e);
       this.audioCtx = null; this.analyser = null;

@@ -8,6 +8,10 @@
 // the file cannot be had: from disk, or when it was not uploaded.
 //
 // 70 KB. The file stays in dist/ and is still what a served page uses.
+//
+// The second screen travels the same way, for the same reason: two files on a disk
+// are strangers to each other, so second-screen.html opened from there could not
+// reach the picture and stayed black.
 
 import fs from 'fs';
 import path from 'path';
@@ -15,14 +19,25 @@ import path from 'path';
 /** The id src/math-visualizer.js looks for. */
 export const WORKER_SOURCE_ID = 'math-worker-source';
 
+/** The id src/outputs.js looks for. */
+export const SCREEN_SOURCE_ID = 'second-screen-source';
+
+const before = (html, tag) => { const at = html.lastIndexOf('</body>'); return `${html.slice(0, at)}${tag}\n${html.slice(at)}`; };
+
+/** A page inside a page: its own closing tags are written <\/ and read back. */
+export function inlineScreen(html, page) {
+  if (html.includes(`id="${SCREEN_SOURCE_ID}"`)) return html;
+  const text = page.replace(/<!--[\s\S]*?-->/g, '').replaceAll('</', '<\\/');
+  return before(html, `<script type="text/plain" id="${SCREEN_SOURCE_ID}">${text}</script>`);
+}
+
 export function inlineWorker(html, source) {
   if (html.includes(`id="${WORKER_SOURCE_ID}"`)) return html;
   // Either would end or derail the element the text sits in. Neither occurs in
   // the chunk; if one ever does, a build that stops beats a page that breaks.
   if (/<\/script|<!--/i.test(source)) throw new Error('[vimathic-inline-worker] the worker contains "</script" or "<!--"');
-  const at = html.lastIndexOf('</body>');
-  if (at < 0) throw new Error('[vimathic-inline-worker] no </body> in index.html');
-  return `${html.slice(0, at)}<script type="text/plain" id="${WORKER_SOURCE_ID}">${source}</script>\n${html.slice(at)}`;
+  if (!html.includes('</body>')) throw new Error('[vimathic-inline-worker] no </body> in index.html');
+  return before(html, `<script type="text/plain" id="${WORKER_SOURCE_ID}">${source}</script>`);
 }
 
 export function vimathicInlineWorker({ outDir } = {}) {
@@ -37,7 +52,10 @@ export function vimathicInlineWorker({ outDir } = {}) {
       const file = fs.readdirSync(dist).find(f => /^math-worker-[\w-]+\.js$/.test(f) && html.includes(f));
       if (!file) throw new Error('[vimathic-inline-worker] index.html names no math-worker chunk in dist/');
       const source = fs.readFileSync(path.join(dist, file), 'utf8');
-      fs.writeFileSync(index, inlineWorker(html, source), 'utf8');
+      const screen = path.resolve(process.cwd(), 'second-screen.html');
+      let out = inlineWorker(html, source);
+      if (fs.existsSync(screen)) out = inlineScreen(out, fs.readFileSync(screen, 'utf8'));
+      fs.writeFileSync(index, out, 'utf8');
       console.log(`[vimathic-inline-worker] ${file} (${Math.round(source.length / 1024)} KB) → index.html`);
     },
   };

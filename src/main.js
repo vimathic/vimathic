@@ -505,6 +505,13 @@ window.addEventListener('keydown', e => {
   }
 });
 
+// A call, an alarm or a locked screen can stop the sound under a player that
+// still says it plays. Coming back to the tab is the moment to start it again.
+document.addEventListener('visibilitychange', () => {
+  const ctx = audio.audioCtx;
+  if (!document.hidden && audio.isPlaying && ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
+});
+
 // ── Resize ────────────────────────────────────────────────────────────────────
 window.addEventListener('resize', () => render.onResize());
 

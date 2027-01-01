@@ -1647,7 +1647,11 @@ export function bindControls(ui) {
   const mdz = document.getElementById('model-drop-zone');
   const mfi = document.getElementById('model-file');
   mdz.addEventListener('click',  () => mfi.click());
-  mfi.addEventListener('change', e => { if (e.target.files[0]) ml.load(e.target.files[0], (v,p,m)=>ui.setLoading(v,p,m), ()=>({ vs:se.customVS, fs:se.customFS })); });
+  mfi.addEventListener('change', e => {
+    if (e.target.files[0]) ml.load(e.target.files[0], (v,p,m)=>ui.setLoading(v,p,m), ()=>({ vs:se.customVS, fs:se.customFS }));
+    // So that a model exported again under the same name can be picked again.
+    e.target.value = '';
+  });
   // FIX: ✕ CLEAR MODEL was revealed by every import and bound by nobody — an
   // imported model could not be removed for the rest of the session (clear()
   // was reached only from beforeunload). Clearing the file input too: without

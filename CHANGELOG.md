@@ -287,6 +287,21 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Fixed
 
+- **Video memory in PTS and ROWS.** Every change of shape left the last body's
+  buffers on the card for the life of the tab, 3.5 MB on average in PTS, the mode
+  the app opens in. They are freed now.
+- **Imported models depended on the file's units.** One slab in metres, in
+  centimetres and in small units gave one wave, a flat sheet and a torn screen; a
+  part turned by its node was pushed sideways. All are drawn in the stage's units.
+  A file with no surface says so.
+- **SECOND SCREEN** opened from disk stayed black. `index.html` carries that page
+  too, and alone is enough.
+- Points and grid lines of the numbered shaders wear the same spectrum layout as
+  the surface; they used to fall back on a rougher one.
+- Sound stopped by a phone call comes back with PLAY or with the tab.
+- A model exported again under the same name can be picked again.
+- The numbered shaders work out one mode per vertex and one palette per pixel, and
+  two only while one is turning into the other: 12 to 28 % off the vertex program.
 - **Camera presets ran at the speed of the screen**: twice as fast at 120 Hz, at
   half speed on a phone. They now move at one speed everywhere, the one they have
   always had on a 60 Hz monitor.

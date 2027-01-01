@@ -622,7 +622,9 @@ void main(){
     // the same way. Additive, so 0 is rest.
     float kT  = T + uK2 * 6.2831853;
     float y    = computeMode(uMode,    kxz, b, t, m, bt, a, wi, kT);
-    float yNxt = computeMode(uModeNext, kxz, b, t, m, bt, a, wi, kT);
+    // Only while one mode is turning into another. Between changes the two are the
+    // same mode, and the whole ladder was climbed twice per vertex for one height.
+    float yNxt = uModeBlend > 0. ? computeMode(uModeNext, kxz, b, t, m, bt, a, wi, kT) : y;
     // FIX(r10 §1.5): ADD the field to the shape's own y, do not replace it.
     // Assignment made pos.y a pure function of pos.xz, so every vertex sharing
     // an (x,z) column landed on one point and the shape stopped existing.
@@ -1709,7 +1711,7 @@ void main(){
   // Aurora's swing of t (a wire style; inert unless it is live) — see _WIRE_T.
   ${_WIRE_T}
   vec3 c    = getColor(uCM,    t);
-  vec3 cNxt = getColor(uCMNext, t);
+  vec3 cNxt = uCMBlend > 0. ? getColor(uCMNext, t) : c;   // likewise, per pixel
   // uCMBlend 0→1 crossfades between the two color schemes
   vec3 color = mix(c, cNxt, uCMBlend);
 
@@ -2583,9 +2585,47 @@ function disposeGroup(group) {
   group.traverse(child => {
     if (!(child instanceof THREE.Mesh)) return;
     child.geometry?.dispose?.();
-    (Array.isArray(child.material) ? child.material : [child.material])
-      .forEach(m => m?.dispose?.());
+    for (const m of (Array.isArray(child.material) ? child.material : [child.material])) {
+      // A glTF's pictures: decoded, unused here, and each several megabytes.
+      for (const v of Object.values(m ?? {})) if (v?.isTexture) { v.source?.data?.close?.(); v.dispose(); }
+      m?.dispose?.();
+    }
   });
+}
+
+/**
+ * The model with every vertex where it stands on the stage, one plain geometry
+ * per mesh and no transforms left.
+ *
+ * The vertex program computes a formula at the vertex's own (x, z) and adds the
+ * height to its own y. Those are the FILE's coordinates, and what put them on the
+ * stage was the matrix applied afterwards: so a model drawn in centimetres wore a
+ * hundred waves where the same one in metres wore one, a hundredth as high; a
+ * model in small units tore the screen apart; and one exported Z-up, turned by
+ * its node, was pushed sideways. Found by loading one slab in three units.
+ *
+ * @returns {?THREE.Group} null when there is no surface in it
+ */
+export function bakeModel(group) {
+  const out = new THREE.Group(), v = new THREE.Vector3(), turn = new THREE.Matrix3();
+  group.updateMatrixWorld(true);
+  group.traverse(child => {
+    const src = child instanceof THREE.Mesh ? child.geometry?.attributes?.position : null;
+    if (!src?.count) return;
+    const geo = new THREE.BufferGeometry(), n = src.count, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) v.fromBufferAttribute(src, i).applyMatrix4(child.matrixWorld).toArray(pos, i * 3);
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    if (child.geometry.index) geo.setIndex(child.geometry.index.clone());
+    const from = child.geometry.attributes.normal;
+    if (from?.count === n) {
+      turn.getNormalMatrix(child.matrixWorld);
+      const nrm = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) v.fromBufferAttribute(from, i).applyNormalMatrix(turn).toArray(nrm, i * 3);
+      geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    } else geo.computeVertexNormals();
+    out.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial()));
+  });
+  return out.children.length ? out : null;
 }
 
 export class ModelLoader {
@@ -2635,6 +2675,10 @@ export class ModelLoader {
 
       onLoading(true, 0.95, 'APPLYING SHADER…');
       this._centerAndScale(group);
+      const baked = bakeModel(group);
+      disposeGroup(group);
+      if (!baked) throw new Error('No surfaces in this file');
+      group = baked;
       const { vs, fs } = getCustomShaders();
       // _applyShader RETURNS the meshes now instead of pushing into shared
       // state. Pushing is what turned the stranded group into a disposal bug:
@@ -2727,7 +2771,7 @@ export class ModelLoader {
   _centerAndScale(group) {
     const box = new THREE.Box3().setFromObject(group);
     const size = new THREE.Vector3(); box.getSize(size);
-    const scale = 6 / Math.max(size.x, size.y, size.z);
+    const scale = 6 / (Math.max(size.x, size.y, size.z) || 6);   // a file with nothing in it
     group.scale.setScalar(scale);
     const center = new THREE.Vector3(); box.getCenter(center);
     group.position.sub(center.multiplyScalar(scale));
