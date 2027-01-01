@@ -295,6 +295,9 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 - The Formulas / Cymatics switch wears the panel's own style in Original: flat,
   square, pink at rest and green when on. Folding FORMULA no longer takes the FPS
   row, the resets and ADVANCED away with it.
+- A film of the Clip Player's steps in BARS is as long as its bars by the track's
+  own tempo, and its steps change on them. It ran 0.8 s over for every step and
+  ended on the first look again. Closing the FILM window lets the decoded track go.
 - **Names in the preset list can be read.** The ✕ of each row was as wide as the
   panel and left the name one letter of space; the same in the MIDI table.
 - **Windows fit a phone.** VIDEO OUTPUT and AUDIO SOURCE were taller than a small

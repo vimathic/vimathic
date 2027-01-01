@@ -159,7 +159,12 @@ export class ClipPlayer {
     return Math.round(barMs * (step.bars ?? this.barsCount));
   }
 
-  play(startIdx = 0) {
+  /**
+   * @param {number} [startIdx]
+   * @param {number} [at] when the first step's bars begin, if not now: a film starts
+   *   its morph early, so that it opens on a finished look
+   */
+  play(startIdx = 0, at = performance.now()) {
     if (!this._steps.length) return;
     // stop() also clears camOverride: a new clip always starts on the player's
     // own camera logic, whatever the last one ended on — the user re-arms the
@@ -168,7 +173,7 @@ export class ClipPlayer {
     this.playing = true;
     this._idx    = startIdx % this._steps.length;
     this.cb.onPlay();
-    this._runStep();
+    this._runStep(at);
   }
 
   stop() {
@@ -263,6 +268,9 @@ export class ClipPlayer {
    * next one.
    */
   _addedMs() { return this.barsMode ? 0 : this._morphMs(); }
+
+  /** All the steps once, as long as they will really take. */
+  lengthMs() { return this._steps.reduce((t, s) => t + this._resolveHoldMs(s) + this._addedMs(), 0); }
 
   /**
    * What a step costs beyond its hold: the morph the next preset animates

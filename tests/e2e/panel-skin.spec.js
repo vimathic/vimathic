@@ -36,3 +36,17 @@ test('Original comes back exactly, and the choice survives a reload', async ({ p
   await page.reload();
   await expect(panel).toHaveClass(/glass/);
 });
+
+test('the app starts with site data blocked', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  // What Chrome does with "block all cookies": the mention itself throws.
+  await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+    get() { throw new DOMException('denied', 'SecurityError'); } }));
+  await page.goto('/');
+  await expect(page.locator('#color-sel').locator('xpath=..')).toHaveClass(/srch-wrap/);
+  await page.waitForTimeout(1500);
+  await wear(page, 'golden');
+  await expect(page.locator('#controls-panel')).toHaveClass(/golden/);
+  expect(errors).toEqual([]);
+});

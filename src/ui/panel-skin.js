@@ -38,7 +38,7 @@ const STATEFUL = new Set(['btn-transp-bg', 'btn-audio-src']);
 const $ = id => document.getElementById(id);
 const textOf = el => [...el.childNodes].filter(n => n.nodeType === 3 && n.data.trim()).at(-1);
 
-export function bindPanelSkin(panel = $('controls-panel'), store = globalThis.localStorage) {
+export function bindPanelSkin(panel = $('controls-panel'), store = () => globalThis.localStorage) {
   const select = $('panel-skin-sel');
   let undo = [];
 
@@ -101,8 +101,9 @@ export function bindPanelSkin(panel = $('controls-panel'), store = globalThis.lo
     const sec = t => secs.find(s => textOf(s)?.data.trim() === t);
     const group = t => [sec(t), ...sec(t)._collapsibleSiblings];
 
+    const bar = $('clip-progress');
     for (const el of panel.querySelectorAll('[style]')) {
-      if (!el.closest('#preset-list, #midi-mapping-list, .srch-drop, .srch-arrow') && !el.matches('#clip-progress, div:has(> #clip-progress)')) plain(el);
+      if (!el.closest('#preset-list, #midi-mapping-list, .srch-drop, .srch-arrow') && el !== bar && el !== bar.parentElement) plain(el);
     }
 
     // Sound, what draws, the figure, its look, the scene.
@@ -127,6 +128,7 @@ export function bindPanelSkin(panel = $('controls-panel'), store = globalThis.lo
     for (const el of [$('preset-name').parentElement, $('preset-list-wrap')]) move(el, e => files.before(e));
     mark($('clip-mode-sec').parentElement, 'mode-btns');
     for (const el of [$('clip-hold').parentElement, $('clip-bars').parentElement, $('clip-cam-mode').parentElement]) mark(el, 'lab');
+    for (const level of panel.querySelectorAll('.cg > input[type=range]')) mark(level.parentElement, 'level');
     for (const box of panel.querySelectorAll('label > input.neon')) mark(box.parentElement, 'check');
 
     for (const [id, name] of Object.entries(NAMES)) write(textOf($(id).closest('.cg').querySelector('label')), name + ' ');
@@ -151,10 +153,12 @@ export function bindPanelSkin(panel = $('controls-panel'), store = globalThis.lo
     return skin;
   }
 
-  const saved = () => { try { return store?.getItem(KEY); } catch { return null; } };
+  // With site data blocked the mere mention of localStorage throws, so it is asked
+  // for inside the try: a skin is not worth an app that does not start.
+  const saved = () => { try { return store().getItem(KEY); } catch { return null; } };
   select.addEventListener('change', () => {
     const skin = wear(select.value);
-    try { store?.setItem(KEY, skin); } catch { /* private mode: for this visit only */ }
+    try { store().setItem(KEY, skin); } catch { /* private mode: for this visit only */ }
     // The list keeps its place under the finger, and the hotkeys their focus.
     select.scrollIntoView({ block: 'nearest' });
     select.blur();

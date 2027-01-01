@@ -29,10 +29,9 @@ export function bindFilmModal(ui, film, { release }) {
     const len = $('film-length').value;
     let seconds = len === 'track' ? left : +len;
     if (len === 'steps') {
-      const c = ui._clip;
-      seconds = c._steps.reduce((t, s) => t + (c._resolveHoldMs(s) + c._morphMs()) / 1000, 0);
+      seconds = ui._clip.lengthMs() / 1000;
     }
-    return { clip, start, seconds: Math.min(seconds, left), size: $('film-size').value,
+    return { clip, once: len === 'steps', start, seconds: Math.min(seconds, left), size: $('film-size').value,
       fps: +$('film-fps').value, music: $('film-music').checked };
   };
 
@@ -67,20 +66,27 @@ export function bindFilmModal(ui, film, { release }) {
     if (!steps) $('film-what').value = 'look';
     paint();
     $('film-note').textContent = 'Reading the track…';
-    try { track = await film.track(); paint(); }
+    try {
+      track = await film.track();
+      if (overlay.classList.contains('open')) paint(); else { film.forget(); track = null; }
+    }
     catch (e) { $('film-note').textContent = ''; say(e.message, 'err'); }
   };
 
   const close = () => { if (!film.running) overlay.classList.remove('open'); };
+  // Closed by ✕, by Escape or by a click beside it: the track is let go.
+  new MutationObserver(() => { if (!overlay.classList.contains('open')) { film.forget(); track = null; } })
+    .observe(overlay, { attributes: true, attributeFilter: ['class'] });
 
   const make = async () => {
     const why = release();
     if (why) { say(why, 'err'); return; }
     const p = plan();
+    $('film-go').disabled = true;   // a second press while the codecs are asked
     if (p.music) {
       const { w, h, mbps } = FILM_SIZES[p.size];
       const c = await pickCodecs({ w, h, fps: p.fps, bitrate: mbps * 1e6, music: true });
-      if (c && !c.audio) { say('This browser cannot put sound into a video. Use Chrome or Edge, or film without the music.', 'err'); return; }
+      if (c && !c.audio) { say('This browser cannot put sound into a video. Use Chrome or Edge, or film without the music.', 'err'); paint(); return; }
     }
     const view = $('film-preview'), g = view.getContext('2d'), { w, h } = FILM_SIZES[p.size];
     view.width = Math.round(w / 3); view.height = Math.round(h / 3);
@@ -101,11 +107,13 @@ export function bindFilmModal(ui, film, { release }) {
           : `${fmt(done / p.fps)} of ${fmt(total / p.fps)} · about ${left < 60 ? `${Math.ceil(left / 5) * 5} s` : `${Math.ceil(left / 60)} min`} left`;
       } });
       $('film-form').hidden = false; $('film-work').hidden = true;
+      paint();
       if (!got) { say('Cancelled.'); return; }
       downloadBlob(got.blob, `vimathic-film-${Date.now()}.${got.ext}`);
       say(`✓ ${fmt(got.seconds)} of film, ${(got.blob.size / 1e6).toFixed(0)} MB, ${got.ext.toUpperCase()}${got.music ? ' with music' : ', no sound'}.`, 'ok');
     } catch (e) {
       $('film-form').hidden = false; $('film-work').hidden = true;
+      paint();
       if (!(e instanceof FilmError)) console.error('[film]', e);
       say(e instanceof FilmError ? e.message : 'The film stopped on an error. The console has the details.', 'err');
     }

@@ -80,6 +80,19 @@ describe('eight bars are eight bars', () => {
   }
   test('with the morph inside, and a late timer made up for', () => assert.deepEqual(firstTimers(clip(true), 30), [16000, 15970]));
   test('a computer that slept does not race through the steps', () => assert.deepEqual(firstTimers(clip(true), 60000), [16000, 16000]));
+  test('a round of steps is as long as it will take: bars alone, seconds with their morph', () => {
+    const c = clip(true); c.setSteps([{ name: 'a' }, { name: 'a' }]);
+    assert.equal(c.lengthMs(), 32000);
+    const s = clip(false); s.setSteps([{ name: 'a', holdMs: 5000 }, { name: 'a', holdMs: 3000 }]);
+    assert.equal(s.lengthMs(), 9600);
+  });
+  test('a film may start the first morph early: its bars still begin on the film\'s first frame', () => {
+    const real = [globalThis.setTimeout, performance.now]; let wait = null;
+    performance.now = () => 1000; globalThis.setTimeout = (fn, ms) => { wait = ms; return 0; };
+    const c = clip(true);
+    try { c.play(0, 1800); } finally { [globalThis.setTimeout, performance.now] = real; c.stop(); }
+    assert.equal(wait, 16800);
+  });
   test('control: seconds are still counted after the morph', () => assert.deepEqual(firstTimers(clip(false), 30), [5800, 5800]));
 });
 

@@ -31,6 +31,10 @@ describe('panel skins', () => {
       for (const one of sel.replace(/@media\([^)]*\)/, '').split(/,(?![^(]*\))/)) if (one.trim())
         assert.match(one, /#controls-panel\.(sk|glass)/, one.trim());
   });
+  test('nothing here stops an app whose storage is blocked, or a browser without :has()', () => {
+    assert.doesNotMatch(src, /=\s*globalThis\.localStorage\b/, 'reading it throws, and outside a try that ended the boot');
+    assert.doesNotMatch(src + html.slice(html.indexOf('Panel skins: Golden')), /:has\(/);
+  });
   test('the skin is the browser\'s own: presets do not carry it', () => {
     assert.doesNotMatch(read('src/ui/presets.js'), /panel[-_]skin/i);
   });

@@ -50,6 +50,9 @@ export class FilmMaker {
 
   cancel() { this._cancel = true; }
 
+  /** Let the decoded track go: five minutes of it are a hundred megabytes. */
+  forget() { if (!this.running) this._track = this._trackOf = null; }
+
   /** The track in the playlist, decoded. Throws FilmError in words for the panel. */
   async track() {
     const a = this.app.audio;
@@ -86,7 +89,8 @@ export class FilmMaker {
     try {
       const buffer = await this.track();
       const { w, h, mbps } = FILM_SIZES[o.size];
-      const seconds = Math.min(o.seconds, buffer.duration - o.start);
+      const left = buffer.duration - o.start;
+      let seconds = Math.min(o.seconds, left);
       if (!(seconds > 0.5)) throw new FilmError('The track ends before this film would start.');
       const bitrate = mbps * 1e6 * (o.fps > 30 ? 1.5 : 1);
       const codecs = await pickCodecs({ w, h, fps: o.fps, bitrate, music: o.music });
@@ -113,7 +117,11 @@ export class FilmMaker {
       audio.trackOfs = o.start - PREROLL;
       const step = 1000 / o.fps;
       // The detectors need a past. Bars need more of it: a tempo to count in.
-      if (o.clip && clip.barsMode) this._findTempo(buffer, o.start, clock);
+      if (o.clip && clip.barsMode) {
+        this._findTempo(buffer, o.start, clock);
+        // Planned by the tempo known before the music was heard.
+        if (o.once) seconds = Math.min(clip.lengthMs() / 1000, left);
+      }
       const lead = o.clip ? clip._morphMs() / 1000 : 0;
       const skip = render.isMobile ? 2 : 1;
       const comp = makeScratchCanvas(w, h), g = comp.getContext('2d', { alpha: false });
@@ -123,7 +131,7 @@ export class FilmMaker {
       for (let i = -before; i < total; i++) {
         if (this._cancel) return null;
         // The first step starts one morph early, so the film opens on it.
-        if (o.clip && i === clipAt) clip.play(0);
+        if (o.clip && i === clipAt) clip.play(0, performance.now() + lead * 1000);
         clock.advance(step);
         feed.to(o.start + (i + 1) / o.fps);
         for (let k = 0; k < skip; k++) clock.frame();
