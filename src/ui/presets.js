@@ -317,6 +317,8 @@ export const PresetMixin = {
         code:      camCode,           // see FIX(#17) above
         params:    { ...cam.cpParams },
         keyframes: cam.cpKeyframes.map(kf => ({ t: kf.t, code: kf.code })),
+        // Imported and not applied yet: saving the look does not start them.
+        ...(cam.cpKfHeld ? { held: true } : {}),
       },
 
       // ── Custom shader ───────────────────────────────────────────────────
@@ -840,6 +842,7 @@ export const PresetMixin = {
         cam.cb.onParamsChanged?.();
       }
       cam.cpKeyframes = sanitizeKeyframes(cs.keyframes);
+      cam.cpKfHeld = !!cs.held && cam.cpKeyframes.length > 0;
       cam.cpSelectedKf = null;
       cam.buildTimeline();
       if (cs.active && code) {
@@ -848,9 +851,11 @@ export const PresetMixin = {
         // The script silently did not arm while the apply reported success, so
         // the camera just sat where the tween left it with nothing saying why.
         const arm = () => {
+          const held = cam.cpKfHeld;
           if (cam.loadScript(code) === false) {
             this._showToast('⚠ Preset camera script did not parse — not running', true);
           }
+          cam.cpKfHeld = held;   // only APPLY in the editor lets imported keyframes go
         };
         if (s.camera) {
           // Camera tween in flight — defer script activation to onDone.
@@ -1157,7 +1162,7 @@ export const PresetMixin = {
           safe(() => cam?.cpActive),
           safe(() => cam?.cpSource ?? DOM.ceCode?.value),
           safe(() => JSON.stringify(cam?.cpParams ?? {})),
-          safe(() => (cam?.cpKeyframes ?? []).map(k => `${k.t} ${k.code}`).join('')),
+          safe(() => (cam?.cpKeyframes ?? []).map(k => `${k.t}\x00${k.code}`).join('\x01')),
           ...params,
         ].join('|');
       } catch (_) { return ''; }
@@ -1277,10 +1282,11 @@ export const PresetMixin = {
       scriptCode = parts.join('\n\n');
       // Always disable auto-run — user must manually open Camera Programmer
       // and click Apply to actually execute. This prevents drive-by execution.
-      // Note this flag has no keyframe equivalent: a resolved keyframe runs
-      // whenever any main script is driving, so consent is the only layer
-      // that covers the keyframe half.
+      // The keyframes are held the same way: a resolved keyframe runs whenever
+      // any main script is driving, and since the app opens with one (Top Flip)
+      // an imported keyframe used to start the moment it was kept.
       cs.active = false;
+      cs.held = true;
     }
     return { state, _hasScript: hasScript, scriptCode };
   },

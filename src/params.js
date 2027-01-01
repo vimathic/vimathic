@@ -643,15 +643,6 @@ export function resetParamsToDefault(ctx) {
   }
 }
 
-/** Snapshot of all current values, keyed by param id. Used by preset capture. */
-export function captureParams(ctx) {
-  const out = {};
-  for (const [id, p] of Object.entries(PARAMS)) {
-    out[id] = p.get(ctx);
-  }
-  return out;
-}
-
 // ── MIDI dropdown options ──────────────────────────────────────────────────
 // Built from PARAMS so adding a midi-mappable param surfaces automatically.
 // The 'none' sentinel keeps the "— Unassigned —" entry at the end of the list.

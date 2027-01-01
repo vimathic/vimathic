@@ -73,3 +73,9 @@ test('the plate view keeps per-frame work off the processor, and a film waits fo
   assert.doesNotMatch(src('plate-view.js'), /new Plate\(/);
   assert.match(src('film.js'), /sound\.plate\?\.plate\.busy/);
 });
+
+test('a worker that falls silent is let go, and the plate goes on without it', () => {
+  const w = worker(), m = new PlateMind({ start: () => w }); w.flush();
+  for (let i = 0; i < 302; i++) m.ask(NOTES);
+  assert.ok(w.ended); assert.equal(m.ask(NOTES), true);
+});

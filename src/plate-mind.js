@@ -16,6 +16,10 @@
 import { Plate } from './chladni.js';
 import { startMathWorker, inlineMathWorker } from './math-visualizer.js';
 
+/** Frames without an answer after which the worker is taken for lost: ten seconds
+ * of a phone's. Frames and not a clock, so a tab in the background proves nothing. */
+const PATIENCE = 300;
+
 export class PlateMind {
   constructor({ start = startMathWorker, inline = inlineMathWorker } = {}) {
     this.amp = new Float32Array(0); this.wave = new Float32Array(0);
@@ -23,7 +27,7 @@ export class PlateMind {
     this.full = false;
     /** One more with each answer, so the picture knows when to read it. */
     this.turn = 0;
-    this.busy = false;
+    this.busy = false; this._waited = 0;
     this._sounding = false;
     this.lowest = Infinity; this.highest = 0;
     this._inline = inline; this._answered = false;
@@ -84,8 +88,10 @@ export class PlateMind {
       if (grow) this._plate.grow();
       if (heard) { this._sounding = this._plate.respond(notes, size, at, fingers); this.turn++; }
       this.full = this._plate.full;
-    } else if (!this.busy && (heard || grow || !this.ready)) {
-      this.busy = true;
+    } else if (this.busy) {
+      if (++this._waited > PATIENCE) this._alone();
+    } else if (heard || grow || !this.ready) {
+      this.busy = true; this._waited = 0;
       this._worker.postMessage({ type: 'plate', size, grow, spare: this._spare,
         notes: notes.map(({ f, a }) => ({ f, a })), at: { x: at.x, y: at.y },
         fingers: fingers.map(({ x, y, hold }) => ({ x, y, hold })) }, this._spare);
@@ -94,5 +100,6 @@ export class PlateMind {
     return heard && this._sounding;
   }
 
+  /** The page is going away. */
   dispose() { this._worker?.terminate?.(); this._worker = null; }
 }

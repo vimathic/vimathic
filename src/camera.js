@@ -179,6 +179,9 @@ export class CameraSystem {
     this.cpSource     = null;
     this.cpParams     = { ...CP_DEFAULT_PARAMS };
     this.cpKeyframes  = [];
+    // Keyframes that came in a file wait for APPLY, as the script beside them
+    // does. Without this they ran under whatever script was already driving.
+    this.cpKfHeld     = false;
     this.cpSelectedKf = null;
     this._cpState     = { velY:0, phase:0 };
     // FIX(#13, r2): bank angle (radians) the last runScript() tick asked for —
@@ -298,6 +301,7 @@ export class CameraSystem {
     try {
       this.cpFn = new Function('ctx', `const {time,bass,mid,treble,beat,bpm,R,cam,target,state,p,sin,cos,abs,pow,lerp,clamp,orbit}=ctx; ${code}`);
       this.cpActive  = true;
+      this.cpKfHeld  = false;
       this.cpSource  = code;   // FIX: set with cpFn, so the two never disagree
       this._cpState  = { velY:0, phase:0 };
       // FIX(#13, r2): fresh script → fresh roll. Armed while auto-rotate is off
@@ -420,8 +424,7 @@ export class CameraSystem {
    * every frame would otherwise flood the console and steal frame budget;
    * the failure also surfaces to the status badge so the user sees what
    * broke. Keyframe errors are swallowed and do NOT disarm: the keyframe
-   * is usually still being edited, so it costs one caught exception per
-   * frame until it compiles or the user moves off it.
+   * is usually still being edited, so it is skipped until it compiles.
    */
   runScript(time, bass, mid, treble, beatInt) {
     if (!this.cpFn || !this.isScriptDriving()) return;
@@ -459,11 +462,17 @@ export class CameraSystem {
       },
     };
 
-    // Keyframe pre-script. Compiled per-tick (cheap for small snippets;
-    // not worth caching by string identity given the editor rewrites them
-    // frequently). Errors are swallowed because the user is usually mid-edit.
+    // Keyframe pre-script, compiled when its text changes: this runs 60 times a
+    // second, and each `new Function` left a program for the collector. Errors
+    // are swallowed because the user is usually mid-edit.
     const kfCode = this._resolveKeyframe(this._kfT ?? 0);
-    if (kfCode) try { new Function('ctx', `const {time,bass,mid,treble,beat,bpm,R,cam,target,state,p,sin,cos,abs,pow,lerp,clamp,orbit}=ctx; ${kfCode}`)(ctx); } catch (_) {}
+    if (kfCode) {
+      if (kfCode !== this._kfSource) {
+        this._kfSource = kfCode; this._kfFn = null;
+        try { this._kfFn = new Function('ctx', `const {time,bass,mid,treble,beat,bpm,R,cam,target,state,p,sin,cos,abs,pow,lerp,clamp,orbit}=ctx; ${kfCode}`); } catch (_) {}
+      }
+      try { this._kfFn?.(ctx); } catch (_) {}
+    }
 
     try {
       this.cpFn(ctx);
@@ -589,7 +598,7 @@ export class CameraSystem {
    * through the editor UI, not hot-path code.
    */
   _resolveKeyframe(elapsedFraction = 0) {
-    if (!this.cpKeyframes.length) return null;
+    if (this.cpKfHeld || !this.cpKeyframes.length) return null;
     const sorted = [...this.cpKeyframes].sort((a,b) => a.t - b.t);
     let active = null;
     for (const kf of sorted) { if (kf.t <= elapsedFraction) active = kf; }

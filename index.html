@@ -267,7 +267,6 @@
        and any text input that holds a number. Width 64px fits a 3-digit value
        (e.g. 120, 600) without truncation, including the native spinner arrows
        the browser draws on the right. */
-    input.num-input,
     input[type="number"]{
       width:64px;
       background:rgba(255,58,122,.06);
@@ -281,7 +280,6 @@
       box-sizing:border-box;
       color-scheme:dark;
     }
-    input.num-input:focus,
     input[type="number"]:focus{
       border-color:var(--accent);
       box-shadow:0 0 6px rgba(255,58,122,.35);
@@ -363,8 +361,6 @@
     .pl-drop{font-size:8px;color:#445;text-align:center;padding:4px;cursor:pointer;border-top:1px solid rgba(255,58,122,.08)}
     .pl-drop:hover{color:#778}
     input#audio-file{display:none}
-    .eq-wrap{margin:6px 0;border-radius:6px;overflow:hidden;border:1px solid rgba(255,58,122,.18)}
-    .eq-canvas{display:block;width:100%;height:42px;background:#08081a}
     button{width:100%;background:rgba(255,58,122,.11);border:1px solid rgba(255,58,122,.38);
       padding:7px;border-radius:6px;color:var(--accent);font-weight:bold;cursor:pointer;
       margin-top:4px;font-family:monospace;font-size:10px;transition:all .15s;letter-spacing:1px}
@@ -375,9 +371,6 @@
     .mode-btns{display:flex;gap:4px;margin:6px 0}
     .mbtn{flex:1;font-size:9px;padding:5px 2px;margin-top:0}
     .mbtn.active{background:rgba(0,255,170,.11);border-color:var(--green);color:var(--green)}
-    .rec-btn{background:rgba(180,30,30,.11);border-color:rgba(200,50,50,.45);color:#ff5555}
-    .rec-btn:hover{background:rgba(200,50,50,.2)}
-    .rec-btn.recording{background:rgba(200,20,20,.22);border-color:#f33;color:#ff2222;animation:pulse .7s infinite}
     /* ── Mobile bottom sheet ──────────────────────────────────────────────── */
     @media(max-width:768px){
       .controls-panel{

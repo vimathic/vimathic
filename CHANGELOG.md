@@ -297,6 +297,14 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Fixed
 
+- **Keyframes of an imported preset wait for APPLY**, as the script beside them
+  does and as the import window promises. They used to start as soon as the code
+  was kept, under whatever camera script was already running.
+- `src/ui/presets.js` held two raw control bytes, so grep took it for a binary
+  file and a search of the sources skipped it without a word.
+- A camera keyframe is compiled once instead of sixty times a second; a plate
+  worker that falls silent is replaced; code and styles nothing used are gone;
+  README and SECURITY describe the modules and dependencies there are today.
 - The Formulas / Cymatics switch wears the panel's own style in Original: flat,
   square, pink at rest and green when on. Folding FORMULA no longer takes the FPS
   row, the resets and ADVANCED away with it.

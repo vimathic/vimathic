@@ -1080,6 +1080,7 @@ export function bindControls(ui) {
     cam.autoRot = false;
     cam.cb.onAutoRotChanged(false);
     cam.cpKeyframes = [];
+    cam.cpKfHeld = false;
     cam.cpSelectedKf = null;
     cam.buildTimeline();
 

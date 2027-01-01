@@ -537,6 +537,7 @@ window.addEventListener('pagehide', e => {
   if (webmRec.recording)                    webmRec.abort();
   render.disposeCPUResources();
   mathViz.dispose();
+  sound.plate?.plate.dispose();
 });
 
 // ── Freeze-frame & grid toggle ────────────────────────────────────────────────

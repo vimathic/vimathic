@@ -541,17 +541,6 @@ function airyAi(x) {
 const normalPDF = (x, mu, sigma) =>
   Math.exp(-0.5*((x-mu)/sigma)**2) / (sigma * Math.sqrt(TAU));
 
-/** Lorenz attractor step (simple Euler) */
-function lorenzY(x, z, t, sigma=10, rho=28, beta=2.667) {
-  const steps = 8, dt = 0.004;
-  let cx = x*2, cy = rho*0.1, cz = z*2;
-  for (let i = 0; i < steps; i++) {
-    const dx = sigma*(cy - cx), dy = cx*(rho - cz) - cy, dz = cx*cy - beta*cz;
-    cx += dx*dt; cy += dy*dt; cz += dz*dt;
-  }
-  return cy * 0.018;
-}
-
 const CA_WIDTH = 64;
 
 /**
@@ -2390,7 +2379,7 @@ const LINEAR_ALGEBRA = {
         // determinant of the Hessian — not a curvature but a different
         // quantity, off by up to 3.2e-2 against the exact K on a plate whose
         // whole range is 3.0e-2. That is a distortion of shape, not of scale.
-        const f2=freq, s=Math.sin, c=Math.cos, h=0.05;
+        const f2=freq, s=Math.sin, h=0.05;
         const F0 = (x,z) => (s(x*f2)+s(z*f2))*(0.3+comp*0.3);
         const fx=(F0(x+h,z)-F0(x-h,z))/(2*h);
         const fz=(F0(x,z+h)-F0(x,z-h))/(2*h);
@@ -4181,7 +4170,6 @@ const TOPOLOGY_GEOMETRY = {
         // frame; unlike the clamp it leaves the shape between them alone.
         const rho=Math.sqrt(x*x+z*z)*freq;
         const T=Math.PI*rho/(rho+2.5);
-        const theta=Math.atan2(z, x);
         // FIX(r8): the profile was ln tan(T/2) + sech T. The tractrix is
         // ln tan(T/2) + cos T — sech and cos agree to first order at T = 0 and
         // part company immediately after, by 0.57 over the drawn range, so the
@@ -5916,13 +5904,11 @@ export function collapseChart(basePositions, out = null) {
   const radialToPhi = radial > 1e-9 ? Math.PI / radial : 0;
 
   // Per-vertex spherical coords
-  let rbar = 0;
   for (let i = 0; i < N; i++) {
     const dx = basePositions[i * 3]     - cx;
     const dy = basePositions[i * 3 + 1] - cy;
     const dz = basePositions[i * 3 + 2] - cz;
     const r  = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    rbar += r;
     theta[i] = Math.atan2(dz, dx);
     phi[i]   = flat
       ? Math.sqrt(dx * dx + dz * dz) * radialToPhi
