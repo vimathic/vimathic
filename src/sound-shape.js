@@ -269,7 +269,7 @@ void main(){
   // that follows the loudness keeps the middle open instead of burning it out.
   a *= uForm == 2 ? .06 + 1.5 * smoothstep(.12, .95, vRad) : .3 + .95 * smoothstep(.05, .75, vRad);
   // A cathode ray: the beam lingers where the signal is slow, and burns brighter.
-  if (uFx == 1) a *= clamp(1.25 / (.12 + vMove * vMove), .05, 5.);
+  if (uFx == 1 && uForm == 0) a *= clamp(1.25 / (.12 + vMove * vMove), .05, 5.);
   if (uFx == 4) a *= mix(1.5, .06, smoothstep(-.9, .9, (-vPos.z - uMidZ) / max(uSpan, .01)));
   // A light that runs along the recording, from what was to what is.
   if (uFx == 5) { float d = vAge - fract(uTime * .45) * 1.3 + .15; a *= .45 + 9. * exp(-d * d * 320.) + 2.2 * smoothstep(-.34, 0., d) * step(d, 0.); }
@@ -632,7 +632,10 @@ export class SoundShape {
       const open = 1.15 / Math.pow(1 + cover / 0.42, 1.1) / (0.6 + 0.7 * bloom);
       v.expo = v.expo ? v.expo + (open - v.expo) * 0.15 : open;
       // Dimmer while it is wound on a body: a cone's tip gathers the whole thread.
-      u.uAlpha.value = v.expo * S.light * (S.stereo ? 0.6 : 1) * (0.3 + 0.7 * this._mix);
+      u.uAlpha.value = v.expo * S.light * (S.stereo ? 0.6 : 1) * (0.3 + 0.7 * this._mix)
+        // A voice that has gone quiet fades as it shrinks, instead of ending as a
+        // bright dot with all its light in one place.
+        * Math.min(1, (v.path.rms / 0.22) ** 2);
     }
     const blending = solid ? THREE.NormalBlending : THREE.AdditiveBlending;
     if (m.blending !== blending) { m.blending = blending; m.needsUpdate = true; }
