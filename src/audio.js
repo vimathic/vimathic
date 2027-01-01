@@ -676,8 +676,14 @@ export class AudioEngine {
       // FIX(#7, r2): the picker's Cancel rejects with NotAllowedError, so the
       // request comes first and every teardown below waits for a usable stream.
       // Cancelling leaves the playing track and its seek position untouched.
+      //
+      // A picture has to be asked for to get the sound. The specification rejects
+      // `video: false` outright, so TAB AUDIO and SYSTEM AUDIO answered with an
+      // error before the picker ever opened. The video track is stopped at once:
+      // the audio track lives on without it.
       const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: false,
+        video: true,
+        systemAudio: 'include',
         audio: {
           echoCancellation: false,
           noiseSuppression: false,
@@ -691,6 +697,8 @@ export class AudioEngine {
         stream.getTracks().forEach(t => t.stop());
         return { ok: false, error: 'No audio track captured. Try sharing a tab with audio enabled.' };
       }
+
+      stream.getVideoTracks?.().forEach(t => t.stop());
 
       // Usable capture from here on. MediaStream tracks are not GC'd while the
       // device is held, so release the previous capture together with the file
@@ -1108,7 +1116,11 @@ export class AudioEngine {
   // Caller paths from user actions (drag-drop, file picker) omit it.
   addFiles(files, { silent = false } = {}) {
     Array.from(files)
-      .filter(f => f.type.startsWith('audio/'))
+      // A browser takes the type from the system's own list, and a file it has no
+      // entry for (flac, opus, m4a, mostly) arrives with an empty one. Those went
+      // missing without a word; the decoder is the judge of them.
+      .filter(f => f.type.startsWith('audio/')
+        || (!f.type && /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|aiff?|weba|webm|mp4)$/i.test(f.name)))
       .forEach(f => {
         // FIX: compare like with like. The stored `name` is the display name,
         // stripped of its extension, and this compared it against the raw

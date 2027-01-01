@@ -23,11 +23,19 @@
 //         when no formula is armed — a stray tick during a formula switch
 //         is normal and not an error.
 //
+//         With mode: 'collapse' or 'volume' the field is evaluated at the vertices
+//         of the last body instead of on a grid: one scalar per vertex from the
+//         active formula, or one vector per vertex from VOLUME_FORMULAS[volumeKey].
+//
+//   IN  { type: 'body', base: Float32Array }
+//         The undisplaced positions those two modes evaluate at. Sent when the
+//         body changes, not every tick. No response.
+//
 //   IN  { type: 'deactivate' }
 //         Drop the active formula. No response — the main thread doesn't
 //         wait for an ack and re-arms with setFormula when needed.
 //
-//   OUT { type: 'result', hf: Float32Array }   — buffer transferred, not copied
+//   OUT { type: 'result', hf: Float32Array, mode }   — buffer transferred, not copied
 //   OUT { type: 'error',  message: string }    — diagnostic; never thrown.
 //         FIX(#4): every failure this module can name travels here, because
 //         this message carries the formula name and worker.onerror does not.
@@ -42,12 +50,16 @@
 //         nothing left to serve — so read this channel as "say exactly what
 //         died", never as "die more cheaply".
 
-import { getFormula, generateSurfaceFromFormula } from './math-collections.js';
+import {
+  getFormula, catalogueEntry, VOLUME_FORMULAS, collapseChart,
+  generateSurfaceFromFormula, generateCollapseScalarField, generateVolumeFromFormula,
+} from './math-collections.js';
 
 // Armed formula state. formulaKey is retained alongside formulaFn purely
 // to label future diagnostic messages — the evaluator only needs the fn.
 let formulaFn   = null;
 let formulaKey  = null;
+let body = null, chart = null;
 
 // FIX(#4, r3): the whole handler runs under try/catch — that is what makes the
 // "never thrown" promise above true. Any of the 192 catalogue formulas can
@@ -80,15 +92,24 @@ self.onmessage = ({ data }) => {
       }
 
       case 'tick': {
-        if (!formulaFn) return;
-        const { time, gridSize, extent = 3.5, audioParams, gen } = data;
-        const hf = generateSurfaceFromFormula(formulaFn, audioParams, gridSize, extent, time);
+        const { time, gridSize, extent = 3.5, audioParams, gen, mode = 'surface' } = data;
+        const volume = mode === 'volume' ? catalogueEntry(VOLUME_FORMULAS, data.volumeKey) : null;
+        if (mode === 'volume' ? !volume || !body : !formulaFn || (mode === 'collapse' && !body)) return;
+        const hf = volume ? generateVolumeFromFormula(volume.f, audioParams, gridSize, extent, time, body)
+          : mode === 'collapse' ? generateCollapseScalarField(formulaFn, audioParams, body, time, chart ??= collapseChart(body))
+          : generateSurfaceFromFormula(formulaFn, audioParams, gridSize, extent, time);
         // Echo the generation token back unchanged. The main thread uses it
         // to discard results that were superseded by a setFormula/setMode
         // call that happened while this tick was being computed.
         // Second argument is the transfer list — moves ownership of the
         // ArrayBuffer to the main thread instead of structured-cloning it.
-        self.postMessage({ type: 'result', hf, gen }, [hf.buffer]);
+        self.postMessage({ type: 'result', hf, gen, mode }, [hf.buffer]);
+        break;
+      }
+
+      case 'body': {
+        body  = data.base;
+        chart = null;
         break;
       }
 

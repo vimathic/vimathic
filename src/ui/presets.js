@@ -1134,7 +1134,9 @@ export const PresetMixin = {
           // The STARS wish, which is what captureState writes — not
           // stars.visible. A click on the button already schedules a save
           // through the panel listener; this covers any path from outside it.
-          safe(() => r.starsOn),
+          safe(() => r.starsOn), safe(() => r.nightly), safe(() => a.bandCharacter),
+          // Cymatics, which MIDI, the drag keys and the plate change outside the panel.
+          safe(() => JSON.stringify(this.soundShape?.settings ?? {})),
           safe(() => cp.x.toFixed(2)), safe(() => cp.y.toFixed(2)), safe(() => cp.z.toFixed(2)),
           safe(() => ct ? `${ct.x.toFixed(2)},${ct.y.toFixed(2)},${ct.z.toFixed(2)}` : ''),
           // FIX: the comment below claims "It covers what the snapshot covers
@@ -1168,6 +1170,8 @@ export const PresetMixin = {
     // beforeunload runs synchronously, so localStorage.setItem must complete
     // here — no chance for a debounced write to land afterward.
     window.addEventListener('beforeunload', () => this._persistNow());
+    // A phone closes a tab without 'beforeunload'; it does say 'pagehide'.
+    window.addEventListener('pagehide', () => this._persistNow());
   },
 
   // ── Export: download JSON ─────────────────────────────────────────────────

@@ -43,6 +43,49 @@ const soften = (y, knee, ceil) => {
 };
 
 /**
+ * For an entry that is a function of x alone under an envelope in z — every
+ * Fourier series, distribution and ODE trajectory here. The lattice repeats each
+ * x once per row, so `core` used to work out the same number 83 to 198 times a
+ * tick. It is now asked once per x and remembered; `finish` is the envelope.
+ * Nothing is rounded or interpolated: a remembered value is returned only for
+ * the identical x, so every height comes out bit for bit what it was.
+ *
+ * @param core    (x, t, freq, comp) → number
+ * @param uses    which of t, f(req), c(omp) core reads. A core that reads no t
+ *                keeps its columns from frame to frame.
+ * @param finish  (v, z, amp, freq) → height
+ */
+const COLUMNS = 4096;
+const alongX = (uses, core, finish) => {
+  // One slot per 7/4096 of the plate: finer than any lattice the app lays down,
+  // so no two columns share one. Collapse feeds it azimuths, which may; then the
+  // later one wins and the other is worked out again.
+  const key = new Float64Array(COLUMNS).fill(NaN), val = new Float64Array(COLUMNS);
+  const byT = uses.includes('t'), byF = uses.includes('f'), byC = uses.includes('c');
+  let T, F, C;
+  return (x, z, t, { amp = 1, freq = 1, comp = 1 } = {}) => {
+    if ((byT && !Object.is(t, T)) || (byF && !Object.is(freq, F)) || (byC && !Object.is(comp, C))) {
+      key.fill(NaN); T = t; F = freq; C = comp;
+    }
+    const i = ((x + 3.5) * (COLUMNS / 7)) & (COLUMNS - 1);
+    if (key[i] !== x) { val[i] = core(x, t, freq, comp); key[i] = x; }
+    return finish(val[i], z, amp, freq);
+  };
+};
+
+/**
+ * Numbers every vertex of a tick shares — contour nodes, seeds, roots — made when
+ * (a, b) changes and not once per vertex.
+ */
+const perTick = make => {
+  let A = NaN, B = NaN, out = null;
+  return (a, b = 0) => {
+    if (out === null || !Object.is(a, A) || !Object.is(b, B)) { out = make(a, b); A = a; B = b; }
+    return out;
+  };
+};
+
+/**
  * FIX(r6): an integer hash with avalanche, for the entries that need a
  * reproducible random-looking seed.
  *
@@ -1206,14 +1249,21 @@ const FRACTALS_AND_CHAOS = {
         // plate's sign disagreement from 4.20 % to 2.10 %.
         const a=(x+3.5)/7*1.4+2.6, b=(z+3.5)/7*1.4+2.6;
         let xn=0.3;
-        const seq = [a,b,a,b], len=4, warm=48, steps=48+Math.round(comp*48);
-        for (let i=0; i<warm; i++) { const r=seq[i%len]; xn=r*xn*(1-xn); }
-        let lam=0, n=0;
+        const warm=48, steps=48+Math.round(comp*48);
+        for (let i=0; i<warm; i++) { const r=i&1?b:a; xn=r*xn*(1-xn); }
+        // Σ ln|f′| is the ln of a product: one logarithm per run of steps instead
+        // of one per step. The run is closed long before the product can leave the
+        // range of a double.
+        let lam=0, n=0, run=1;
         for (let i=0; i<steps; i++) {
-          const r=seq[(warm+i)%len]; xn=r*xn*(1-xn);
+          const r=i&1?b:a; xn=r*xn*(1-xn);
           const d=Math.abs(r*(1-2*xn));
-          if (d>0 && isFinite(d)) { lam += Math.log(d); n++; }
+          if (d>0 && isFinite(d)) {
+            run*=d; n++;
+            if (run<1e-100 || run>1e100) { lam+=Math.log(run); run=1; }
+          }
         }
+        lam+=Math.log(run);
         return soften((n>0?lam/n:0) * 0.25 * amp, 0.5, 0.9);
       }
     },
@@ -1314,9 +1364,9 @@ const FRACTALS_AND_CHAOS = {
         const a=0.85+comp*0.05, b=0.9, k=0.4, p=6;
         const steps=8;
         for (let i=0; i<steps; i++) {
-          const r2=zx*zx+zy*zy, th=k-p/(1+r2);
-          const nx=a+b*(zx*Math.cos(th)-zy*Math.sin(th));
-          zy=b*(zx*Math.sin(th)+zy*Math.cos(th)); zx=nx;
+          const r2=zx*zx+zy*zy, th=k-p/(1+r2), c=Math.cos(th), s=Math.sin(th);
+          const nx=a+b*(zx*c-zy*s);
+          zy=b*(zx*s+zy*c); zx=nx;
         }
         return zy * 0.3 * amp;
       }
@@ -1441,27 +1491,32 @@ const FRACTALS_AND_CHAOS = {
       // comp 0.1–0.9).
       f: createCachedHeavySampler((t, {amp = 1}, res) => {
         const delta = 0.25, gamma = 0.3, omega = 1, dt = 0.01;
-        const d = (s, p, v) => [v, -delta*v + p - p*p*p + gamma*Math.cos(omega*s)];
-        const step = (s, u) => {
-          const k1 = d(s, u[0], u[1]);
-          const k2 = d(s+dt/2, u[0]+dt/2*k1[0], u[1]+dt/2*k1[1]);
-          const k3 = d(s+dt/2, u[0]+dt/2*k2[0], u[1]+dt/2*k2[1]);
-          const k4 = d(s+dt,   u[0]+dt*k3[0],   u[1]+dt*k3[1]);
-          return [u[0]+dt/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),
-                  u[1]+dt/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1])];
+        const acceleration = (drive, p, v) => -delta*v + p - p*p*p + drive;
+        const push = s => gamma*Math.cos(omega*s);
+        let p = 0.5, v = 0.1, s = 0, now = push(0);
+        // One RK4 step in plain numbers, 27 000 of them a rebuild. The drive at the
+        // half step serves two stages, and at the end of a step the next one.
+        const step = () => {
+          const half = push(s+dt/2), end = push(s+dt);
+          const a1 = acceleration(now, p, v);
+          const v2 = v+dt/2*a1, a2 = acceleration(half, p+dt/2*v, v2);
+          const v3 = v+dt/2*a2, a3 = acceleration(half, p+dt/2*v2, v3);
+          const v4 = v+dt*a3,   a4 = acceleration(end, p+dt*v3, v4);
+          p += dt/6*(v+2*v2+2*v3+v4);
+          v += dt/6*(a1+2*a2+2*a3+a4);
+          s += dt; now = end;
         };
         // Measured extents of the attractor at these constants: x ±1.480,
         // ẋ ±0.831, with a margin. All of a 370 000-sample orbit lands inside.
         const X0 = -1.62, X1 = 1.62, V0 = -0.95, V1 = 0.95;
         const acc = new Float32Array(res*res);
-        let u = [0.5, 0.1], s = 0;
         // The dropped transient slides with the clock, as in rossler above, so
         // the traced segment breathes instead of standing still.
         const skip = 3000 + Math.floor((t*6) % 3000);
-        for (let i = 0; i < skip; i++) { u = step(s, u); s += dt; }
+        for (let i = 0; i < skip; i++) step();
         for (let i = 0; i < 24000; i++) {
-          u = step(s, u); s += dt;
-          const ix = Math.floor((u[0]-X0)/(X1-X0)*res), iv = Math.floor((u[1]-V0)/(V1-V0)*res);
+          step();
+          const ix = Math.floor((p-X0)/(X1-X0)*res), iv = Math.floor((v-V0)/(V1-V0)*res);
           if (ix >= 0 && ix < res && iv >= 0 && iv < res) acc[iv*res+ix]++;
         }
         let mx = 0; for (const q of acc) if (q > mx) mx = q;
@@ -1586,10 +1641,10 @@ const SPECIAL_FUNCTIONS = {
       // 4.694 — a range that fits the frame directly, so the log was not even
       // buying headroom. Plotted straight, the surface now has the feature that
       // makes Γ recognisable: the single minimum between 1 and 2.
-      f(x, z, t, {amp=1, freq=1}) {
+      f: alongX('', (x) => {
         const n=clamp(0.2+(x+3.5)/7*3.6, 0.2, 3.8);
-        return clamp(gamma(n)*0.22-0.6, -0.8, 0.8) * amp * Math.exp(-z*z*0.5);
-      }
+        return clamp(gamma(n)*0.22-0.6, -0.8, 0.8);
+      }, (v, z, amp) => v * amp * Math.exp(-z*z*0.5)),
     },
     erf: {
       name: 'Error Function erf(x)',
@@ -1652,15 +1707,15 @@ const SPECIAL_FUNCTIONS = {
       //    saturates the clamp. The log compresses that back into the frame and
       //    keeps the same sense (height falls as s grows) over a wider range
       //    than the ±0.2 the entry used to occupy.
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('c', (x, t, freq, comp) => {
         const s=clamp(1.05+(x+3.5)/7*(2+comp*4), 1.05, 7.05);
         const N=16;
         let sum=0;
         for (let n=1; n<N; n++) sum+=Math.pow(n,-s);
         const Ns=Math.pow(N,-s);
         sum += Ns*0.5 + N*Ns/(s-1) + s*Ns/N/12 - s*(s+1)*(s+2)*Ns/(N*N*N)/720;
-        return clamp(Math.log(sum)*0.25-0.35, -0.7, 0.7) * amp * Math.exp(-z*z*0.3);
-      }
+        return clamp(Math.log(sum)*0.25-0.35, -0.7, 0.7);
+      }, (v, z, amp) => v * amp * Math.exp(-z*z*0.3)),
     },
     airy: {
       name: 'Airy Function Ai(x)',
@@ -1702,7 +1757,7 @@ const SPECIAL_FUNCTIONS = {
       // by the transformation. The relative 10⁻¹² exit never fires at z = 0.95:
       // the loop runs all 120 terms at every comp, i.e. the truncation is still
       // hard, just later.
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('fc', (x, t, freq, comp) => {
         const zv=clamp(x*freq*0.25,-0.95,0.95), a=0.5, b=0.5+comp, c=1.5;
         const A=c-a, B=c-b;
         let sum=1, term=1;
@@ -1712,8 +1767,8 @@ const SPECIAL_FUNCTIONS = {
           if (Math.abs(term)<Math.abs(sum)*1e-12) break;
         }
         const F=Math.pow(1-zv, c-a-b)*sum;
-        return clamp(F * 0.15 * amp * Math.exp(-z*z*0.4), -0.8, 0.8);
-      }
+        return F * 0.15;
+      }, (v, z, amp) => clamp(v * amp * Math.exp(-z*z*0.4), -0.8, 0.8)),
     },
     laguerre: {
       name: 'Laguerre Polynomial',
@@ -1761,7 +1816,7 @@ const SPECIAL_FUNCTIONS = {
     ellipticK: {
       name: 'Elliptic Integral K(k)',
       formula: 'K(k) = ∫₀^{π/2} dθ/√(1−k²sin²θ); drawn: 0.2·K(k) − 0.3, k = max(0.01, 0.98·(x+3.5)/7)',
-      f(x, z, t, {amp=1, freq=1}) {
+      f: alongX('', (x) => {
         const kk=clamp((x+3.5)/7*0.98, 0.01, 0.99);
         const N=16; let K=0;
         for (let i=0; i<N; i++) {
@@ -1769,8 +1824,8 @@ const SPECIAL_FUNCTIONS = {
           K+=1/Math.sqrt(1-kk*kk*Math.sin(th)**2);
         }
         K*=Math.PI/2/N;
-        return clamp(K * 0.2 - 0.3, -0.5, 0.8) * amp * Math.exp(-z*z*0.35);
-      }
+        return clamp(K * 0.2 - 0.3, -0.5, 0.8);
+      }, (v, z, amp) => v * amp * Math.exp(-z*z*0.35)),
     },
     dawson: {
       name: 'Dawson Function F(x)',
@@ -1829,7 +1884,7 @@ const SPECIAL_FUNCTIONS = {
     lambertW: {
       name: 'Lambert W Function',
       formula: 'W(x)e^{W(x)} = x',
-      f(x, z, t, {amp=1, freq=1}) {
+      f: alongX('', (x) => {
         const xv=(x+3.5)/7*5;
         // Halley iteration
         let w=xv<1?0.5:Math.log(xv);
@@ -1837,8 +1892,8 @@ const SPECIAL_FUNCTIONS = {
           const ew=Math.exp(w), wew=w*ew, den=wew+ew-(w+2)*(wew-xv)/(2*w+2);
           w-=(wew-xv)/den;
         }
-        return clamp(w * 0.18 * amp, -0.5, 0.7) * Math.exp(-z*z*0.4);
-      }
+        return w * 0.18;
+      }, (v, z, amp) => clamp(v * amp, -0.5, 0.7) * Math.exp(-z*z*0.4)),
     },
   }
 };
@@ -1990,11 +2045,11 @@ const PROBABILITY_STATISTICS = {
     chiSquare: {
       name: 'Chi-Squared Distribution',
       formula: 'f(x;k) = x^{k/2−1}e^{−x/2}/(2^{k/2}Γ(k/2))',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('c', (x, t, freq, comp) => {
         const k=Math.round(1+comp*7), xv=clamp((x+3.5)/7*10, 0.01, 10);
         const logf=(k/2-1)*Math.log(xv)-xv/2-(k/2)*Math.log(2)-Math.log(Math.abs(gamma(k/2)));
-        return clamp(Math.exp(logf), 0, 0.8) * amp * Math.exp(-z*z*0.35);
-      }
+        return clamp(Math.exp(logf), 0, 0.8);
+      }, (v, z, amp) => v * amp * Math.exp(-z*z*0.35)),
     },
     studentT: {
       name: "Student's t Distribution",
@@ -2023,34 +2078,34 @@ const PROBABILITY_STATISTICS = {
     mixtureGaussians: {
       name: 'Gaussian Mixture',
       formula: 'f = Σ wᵢ·N(μᵢ,σᵢ)',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('tfc', (x, t, freq, comp) => {
         const n=Math.round(2+comp*3);
         let v=0;
         for (let i=0; i<n; i++) {
           const mu=Math.cos(i*TAU/n+t*0.2)*1.5*freq, sigma=0.4+i*0.1;
           v+=normalPDF(x, mu, sigma);
         }
-        return v * 0.4 * amp * Math.exp(-z*z*0.35);
-      }
+        return v * 0.4;
+      }, (v, z, amp) => v * amp * Math.exp(-z*z*0.35)),
     },
     pareto: {
       name: 'Pareto Distribution',
       formula: 'f(x;α,xm) = αxmᵅ/x^{α+1}',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('c', (x, t, freq, comp) => {
         const xv=clamp((x+3.5)/7*4+0.5, 0.5, 4.5), alpha=1+comp*2, xm=0.5;
         const v=xv>=xm ? alpha*Math.pow(xm,alpha)/Math.pow(xv,alpha+1) : 0;
-        return v * amp * 0.3 * Math.exp(-z*z*0.35);
-      }
+        return v;
+      }, (v, z, amp) => v * amp * 0.3 * Math.exp(-z*z*0.35)),
     },
     kernelDensity: {
       name: 'Kernel Density Estimate',
       formula: 'f̂(x) = 1/nh Σ K((x−xᵢ)/h)',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('fc', (x, t, freq, comp) => {
         const pts=[-1.5,-0.8,0,0.4,1.1,1.8], h=0.4+comp*0.3;
         let v=0;
         for (const mu of pts) v+=normalPDF(x*freq, mu, h);
-        return v/pts.length * amp * 0.45 * Math.exp(-z*z*0.35);
-      }
+        return v/pts.length;
+      }, (v, z, amp) => v * amp * 0.45 * Math.exp(-z*z*0.35)),
     },
     vonMises: {
       name: 'von Mises Distribution',
@@ -2071,9 +2126,14 @@ const PROBABILITY_STATISTICS = {
     metropolisWalk: {
       name: 'MCMC Metropolis Walk',
       formula: 'Accept if e^{−ΔE/T} > U[0,1]',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      // The chain reads x and comp; the clock and Wave Intensity only look at where
+      // it ended.
+      f: ((chain) => (x, z, t, {amp=1, freq=1, comp=1}) => {
+        const v = chain(x, 0, 0, {comp});
+        return Math.exp(-3*(v-x*freq)**2) * amp * 0.5 * Math.exp(-z*z*0.4);
+      })(alongX('c', (x, t, freq, comp) => {
         const target = v => normalPDF(v, 0, 0.8) + normalPDF(v, 1.5, 0.4)*0.6;
-        let v=0, hist=0;
+        let v=0, here=target(0);
         for (let i=0; i<40; i++) {
           const seed=(i*2246822519+Math.round(x*1000))>>>0;
           const proposal=v+((seed&0xffff)/65535-0.5)*0.8*(1+comp);
@@ -2092,10 +2152,11 @@ const PROBABILITY_STATISTICS = {
           // which the comment always claimed was hashed — is what the coin
           // should depend on anyway. Audio still reaches the chain through
           // comp, which sets the proposal width.
-          if (((Math.sin(proposal*127.1+i*311.7)*43758.5453)%1+1)%1 < target(proposal)/Math.max(1e-8,target(v))) v=proposal;
+          const there=target(proposal);
+          if (((Math.sin(proposal*127.1+i*311.7)*43758.5453)%1+1)%1 < there/Math.max(1e-8,here)) { v=proposal; here=there; }
         }
-        return Math.exp(-3*(v-x*freq)**2) * amp * 0.5 * Math.exp(-z*z*0.4);
-      }
+        return v;
+      }, v => v)),
     },
   }
 };
@@ -2466,11 +2527,11 @@ const TRIGONOMETRY = {
     modeInterference: {
       name: 'Mode Interference',
       formula: 'Σ_{n≤6} sin(n k x)·cos(nωt)/n · e^{−z²/4}',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('tf', (x, t, freq) => {
         let v=0;
         for (let n=1; n<=6; n++) v+=Math.sin(n*x*freq*2)*Math.cos(n*t*0.8)/n;
-        return v * amp * 0.3 * Math.exp(-z*z*0.25);
-      }
+        return v;
+      }, (v, z, amp) => v * amp * 0.3 * Math.exp(-z*z*0.25)),
     },
     circularFunctions: {
       name: 'sec · csc Landscape',
@@ -2582,15 +2643,15 @@ const COMPLEX_NUMBERS = {
     rootsOfUnity: {
       name: 'n-th Roots of Unity Heights',
       formula: 'z_k = e^{i(2πk/n+0.3t)}, n = 6…8; drawn: Σ_k e^{−4|freq·z−z_k|²}, a bump at each root',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: ((roots) => (x, z, t, {amp=1, freq=1, comp=1}) => {
         const n=Math.round(3+comp*5);
+        const [RE, IM]=roots(t, n);
         let v=0;
         for (let k=0; k<n; k++) {
-          const re=Math.cos(TAU*k/n+t*0.3), im=Math.sin(TAU*k/n+t*0.3);
-          v+=Math.exp(-4*((x*freq-re)**2+(z*freq-im)**2));
+          v+=Math.exp(-4*((x*freq-RE[k])**2+(z*freq-IM[k])**2));
         }
         return v * amp * 0.4;
-      }
+      })(perTick((t, n) => [Math.cos, Math.sin].map(f => Float64Array.from({length: n}, (_, k) => f(TAU*k/n+t*0.3))))),
     },
     complexLog: {
       name: 'Complex Logarithm',
@@ -2742,36 +2803,27 @@ const COMPLEX_NUMBERS = {
         // so that ring was a different picture on every machine AND on every
         // shape.
         //
-        // A winding number is an integer, and the way to compute one is to
-        // accumulate argument increments rather than to integrate 1/(z−z₀):
-        // each step contributes the angle subtended at z₀, folded into (−π, π],
-        // and nothing blows up however close z₀ comes to the contour. Nodes are
-        // now per loop, not shared between them. Result: exactly n_loops inside
-        // and exactly 0 outside, identical at every mesh density.
-        const N = 32 * n_loops;
-        let total = 0, prev = 0;
-        for (let k = 0; k <= N; k++) {
-          const phi = k * (n_loops * 2 * Math.PI / N) + t * 0.05;
-          const arg = Math.atan2(R * Math.sin(phi) - z0im, R * Math.cos(phi) - z0re);
-          if (k > 0) {
-            let d = arg - prev;
-            while (d >  Math.PI) d -= 2*Math.PI;
-            while (d < -Math.PI) d += 2*Math.PI;
-            total += d;
-          }
-          prev = arg;
-        }
-        return (total / (2 * Math.PI)) * amp * 0.18;
+        // A winding number is an integer, and round 6 counted it by argument
+        // increments over 32 nodes a loop: no poles, the right integer, and the
+        // dearest entry in the catalogue at 65–130 arctangents a vertex. It also
+        // counted around the POLYGON those nodes span, which sits up to 0.0048
+        // inside the circle and turned with the clock, so vertices in that sliver
+        // blinked between n and 0. For a circle the number is n_loops where
+        // |z₀| < R and 0 outside by definition — the same step cauchyIntegral
+        // took in round 9 — and that is what is drawn.
+        const n = z0re*z0re + z0im*z0im < R*R ? n_loops : 0;
+        return n * amp * 0.18;
       }
     },
     blaschke: {
       name: 'Blaschke Product |B(z)|',
       formula: 'B(z) = Π (z−aₖ)/(1−āₖz), aₖ = 0.6e^{i(2πk/n+0.2t)}; drawn: 0.45·amp·|B| − 0.2, folded above 0.45',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: ((roots) => (x, z, t, {amp=1, freq=1, comp=1}) => {
         const n=Math.round(2+comp*3);
+        const [AR, AI]=roots(t, n);
         let re=1, im=0;
         for (let k=0; k<n; k++) {
-          const ak_re=Math.cos(TAU*k/n+t*0.2)*0.6, ak_im=Math.sin(TAU*k/n+t*0.2)*0.6;
+          const ak_re=AR[k], ak_im=AI[k];
           const zr=x*freq, zi=z*freq;
           const num_r=zr-ak_re, num_i=zi-ak_im;
           const den_r=1-ak_re*zr-ak_im*zi, den_i=-ak_re*zi+ak_im*zr;
@@ -2798,7 +2850,7 @@ const COMPLEX_NUMBERS = {
         // the default wave intensity, 99.6 % at the top of the slider. The
         // viewer got a small disc on a table. Folded instead of cut.
         return soften(Math.sqrt(re*re+im*im) * amp * 0.45 - 0.2, 0.45, 0.85);
-      }
+      })(perTick((t, n) => [Math.cos, Math.sin].map(f => Float64Array.from({length: n}, (_, k) => f(TAU*k/n+t*0.2)*0.6)))),
     },
     complexHeat: {
       name: 'Heat Kernel in ℂ',
@@ -2831,7 +2883,10 @@ const COMPLEX_NUMBERS = {
     riemannZetaStrip: {
       name: 'Riemann ζ Critical Line',
       formula: 'ζ(½+iT), T = 30(freq·x+3.5)/7; drawn: Re(e^{i·freq·z}·ζ) — the critical line, turned by z',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: ((re, im) => (x, z, t, P) => {
+        const {amp=1, freq=1} = P;
+        return (re(x, 0, 0, P)*Math.cos(z*freq)-im(x, 0, 0, P)*Math.sin(z*freq)) * amp * 0.15;
+      })(...[0, 1].map(part => alongX('fc', (x, t, freq, comp) => {
         // FIX(r9): Σ_{n≤N} n^{−(½+iT)} converges NOWHERE on the critical line,
         // so this was not ζ and would not have become ζ with more terms. Against
         // mpmath at 40 dps the z = 0 row carried rms 0.1405 on an oracle rms of
@@ -2877,8 +2932,8 @@ const COMPLEX_NUMBERS = {
           const g=(k===1?1/12:k===2?-1/720:k===3?1/30240:-1/1209600)/Math.pow(N,2*k-1);
           re+=g*(pr*nr-pi*ni); im+=g*(pr*ni+pi*nr);
         }
-        return (re*Math.cos(z*freq)-im*Math.sin(z*freq)) * amp * 0.15;
-      }
+        return part ? im : re;
+      }, v => v))),
     },
   }
 };
@@ -2900,7 +2955,7 @@ const FOURIER_SERIES = {
     squareWave: {
       name: 'Square Wave (Fourier)',
       formula: '4/π Σ sin((2k−1)x)/(2k−1)',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('tfc', (x, t, freq, comp) => {
         // FIX(r6): the clock was added as a phase COMMON to every harmonic —
         // sin((2k−1)u + t) — and summing that gives cos(t)·(the promised
         // series) + sin(t)·(its conjugate series, the Hilbert transform of the
@@ -2918,60 +2973,60 @@ const FOURIER_SERIES = {
         // it always was. All four entries in this family had it.
         const N=1+Math.round(comp*14); let v=0;
         for (let k=1; k<=N; k++) v+=Math.sin((2*k-1)*(x*freq*2+t))/(2*k-1);
-        return v*(4/Math.PI) * amp * 0.3 * Math.exp(-z*z*0.25);
-      }
+        return v;
+      }, (v, z, amp) => v*(4/Math.PI) * amp * 0.3 * Math.exp(-z*z*0.25)),
     },
     sawtoothWave: {
       name: 'Sawtooth Wave (Fourier)',
       formula: '2/π Σ (−1)^{k+1} sin(kx)/k',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('tfc', (x, t, freq, comp) => {
         const N=1+Math.round(comp*14); let v=0;
         // FIX(r6): the common phase, as in squareWave above. Worst case of the
         // family: at t = π/2 the sawtooth vanished outright — correlation with
         // a sawtooth 0.000, replaced by (2/π)ln(2cos(u/2)) — and the peak grew
         // 1.62× across a cycle.
         for (let k=1; k<=N; k++) v+=Math.pow(-1,k+1)*Math.sin(k*(x*freq*2+t))/k;
-        return v*(2/Math.PI) * amp * 0.35 * Math.exp(-z*z*0.25);
-      }
+        return v;
+      }, (v, z, amp) => v*(2/Math.PI) * amp * 0.35 * Math.exp(-z*z*0.25)),
     },
     triangleWave: {
       name: 'Triangle Wave (Fourier)',
       formula: '8/π² Σ (−1)^k sin((2k+1)x)/(2k+1)²',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('tfc', (x, t, freq, comp) => {
         const N=1+Math.round(comp*12); let v=0;
         // FIX(r6): the common phase, as in squareWave above. Softest case of
         // the family — this conjugate series converges absolutely, so the peak
         // only moved 1.32× — but the shape still stopped being a triangle wave
         // (best correlation 1.000 → 0.976 mid-cycle).
         for (let k=0; k<=N; k++) v+=Math.pow(-1,k)*Math.sin((2*k+1)*(x*freq*2+t))/(2*k+1)**2;
-        return v*(8/Math.PI**2) * amp * 0.4 * Math.exp(-z*z*0.25);
-      }
+        return v;
+      }, (v, z, amp) => v*(8/Math.PI**2) * amp * 0.4 * Math.exp(-z*z*0.25)),
     },
     pulseWave: {
       name: 'Pulse Wave',
       formula: 'f = (D + 2/π Σ_{n=1}^{12} sin(nπD)cos(nu)/n)·e^{−0.25z²}, D = duty = 0.2+0.6·comp, u = 2·freq·x+t',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('tfc', (x, t, freq, comp) => {
         const D=0.2+comp*0.6, N=12; let v=D;
         // FIX(r6): the common phase, as in squareWave above. Here it cost the
         // duty cycle itself: best correlation with a pulse of the stated duty
         // fell 0.985 → 0.735 at t = π/2, so the pulse stopped being a pulse.
         for (let n=1; n<=N; n++) v+=2*Math.sin(n*Math.PI*D)*Math.cos(n*(x*freq*2+t))/(n*Math.PI);
-        return v * amp * 0.45 * Math.exp(-z*z*0.25);
-      }
+        return v;
+      }, (v, z, amp) => v * amp * 0.45 * Math.exp(-z*z*0.25)),
     },
     gibbsPhenomenon: {
       name: "Gibbs Phenomenon",
       formula: 'Overshoot ≈ 9% at discontinuity',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('fc', (x, t, freq, comp) => {
         const N=1+Math.round(comp*20); let v=0;
         for (let k=1; k<=N; k++) v+=Math.sin((2*k-1)*x*freq*2)/(2*k-1);
-        return v*(4/Math.PI) * amp * 0.3 * Math.exp(-z*z*0.25);
-      }
+        return v;
+      }, (v, z, amp) => v*(4/Math.PI) * amp * 0.3 * Math.exp(-z*z*0.25)),
     },
     heat2D: {
       name: 'Fourier Heat Equation',
       formula: 'u = Σ_{n≤N} bₙsin(nπ(freq·x+½))e^{−n²π²τ}·e^{−0.25z²}, bₙ = 4/(nπ) n odd, N = 8…10, τ = 0.01+0.005·(t mod 30)',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('tfc', (x, t, freq, comp) => {
         // FIX(#5, r4): τ is diffusion time and t is the session clock, so every
         // mode decayed for good — the surface was down to 2·10⁻⁴ of its boot
         // peak five minutes in. 30 replays the diffusion from τ = 0.01 to 0.16,
@@ -2981,8 +3036,8 @@ const FOURIER_SERIES = {
           const bn=(n%2===0)?0:4/(n*Math.PI);
           v+=bn*Math.sin(n*Math.PI*(x*freq+0.5))*Math.exp(-n*n*Math.PI**2*tau);
         }
-        return v * amp * 0.4 * Math.exp(-z*z*0.25);
-      }
+        return v;
+      }, (v, z, amp) => v * amp * 0.4 * Math.exp(-z*z*0.25)),
     },
     parseval: {
       name: 'Parseval Energy Spectrum',
@@ -3036,7 +3091,7 @@ const FOURIER_SERIES = {
     dct: {
       name: 'Discrete Cosine Transform',
       formula: 'DCT-II X[k] of x[n] = sin θ+½sin 2θ, θ = πf₀(n+½)/4, n,k = 0…7, f₀ = 1+3·comp; drawn: X[k]/4·e^{−0.3z²}, k 7 widest',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('c', (x, t, freq, comp) => {
         const N=8, k=clamp(Math.round((x+3.5)/7*N), 0, N-1);
         // FIX(#1, r4): the sum used to run the k-th basis vector over n with no
         // x[n] in it at all — Σₙ cos(π(n+½)k/N), which is the DCT-II of the
@@ -3057,13 +3112,13 @@ const FOURIER_SERIES = {
           const xn=Math.sin(TAU*f0*(n+0.5)/N)+0.5*Math.sin(TAU*2*f0*(n+0.5)/N);
           v+=xn*Math.cos(Math.PI*(n+0.5)*k/N);
         }
-        return (v*2/N) * amp * 0.5 * Math.exp(-z*z*0.3);
-      }
+        return v*2/N;
+      }, (v, z, amp) => v * amp * 0.5 * Math.exp(-z*z*0.3)),
     },
     convolution: {
       name: 'Convolution (f*g)',
       formula: '(f*g)(x) = ∫ f(τ)g(x−τ)dτ',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('tf', (x, t, freq) => {
         // FIX(r6): the window of integration was fixed at tau in [-2, 2] while
         // the point being evaluated runs to x*freq = +/-15.9 at the top of the
         // slider - so for most of the plate the Gaussian g(x*freq - tau) sat
@@ -3082,13 +3137,13 @@ const FOURIER_SERIES = {
           const fx=Math.sin(tau*freq*3+t)*0.5;
           v+=fx*g(c-tau)*h;
         }
-        return v * amp * 0.4 * Math.exp(-z*z*0.3);
-      }
+        return v;
+      }, (v, z, amp) => v * amp * 0.4 * Math.exp(-z*z*0.3)),
     },
     spectralLeakage: {
       name: 'Spectral Leakage',
       formula: 'Windowed DFT spectral smear',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('c', (x, t, freq, comp) => {
         const N=32, f0=4+comp*4; let re=0, im=0;
         for (let n=0; n<N; n++) {
           const window=0.5-0.5*Math.cos(TAU*n/N); // Hann window
@@ -3097,30 +3152,30 @@ const FOURIER_SERIES = {
           re+=signal*Math.cos(TAU*k*n/N);
           im+=signal*Math.sin(TAU*k*n/N);
         }
-        return Math.sqrt(re*re+im*im)/N * amp * 0.8 * Math.exp(-z*z*0.3);
-      }
+        return Math.sqrt(re*re+im*im)/N;
+      }, (v, z, amp) => v * amp * 0.8 * Math.exp(-z*z*0.3)),
     },
     harmonics: {
       name: 'Harmonic Series Sum',
       formula: 'f = Σ_{n=1}^N aₙsin(nωt+φₙ)·e^{−0.25z²}, aₙ = 1/n², ω = 0.4, φₙ = 2n·freq·x, N = 3+round(8·comp)',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('tfc', (x, t, freq, comp) => {
         const N=3+Math.round(comp*8); let v=0;
         for (let n=1; n<=N; n++) v+=Math.sin(n*x*freq*2+n*t*0.4)/(n*n);
-        return v * amp * 0.4 * Math.exp(-z*z*0.25);
-      }
+        return v;
+      }, (v, z, amp) => v * amp * 0.4 * Math.exp(-z*z*0.25)),
     },
     stochasticFourier: {
       name: 'Weyl-Phase Fourier',
       formula: 'f = Σ_{n=1}^N cos(n(2·freq·x+0.3t)+φₙ)/n·e^{−0.25z²}, φₙ a fixed Weyl phase set, N = 5+round(10·comp)',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('tfc', (x, t, freq, comp) => {
         const N=5+Math.round(comp*10); let v=0;
         for (let n=1; n<=N; n++) {
           // Deterministic "random" phases via LCG
           const phi=((n*2654435761)>>>0)/0xffffffff*TAU;
           v+=Math.cos(n*x*freq*2+t*n*0.3+phi)/n;
         }
-        return v * amp * 0.3 * Math.exp(-z*z*0.25);
-      }
+        return v;
+      }, (v, z, amp) => v * amp * 0.3 * Math.exp(-z*z*0.25)),
     },
     fejerKernel: {
       name: 'Fejér Kernel',
@@ -3236,7 +3291,7 @@ const DIFFERENTIAL_EQUATIONS = {
     heatEquation: {
       name: 'Heat Equation (1D)',
       formula: '∂u/∂t = α ∂²u/∂x²',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('tfc', (x, t, freq, comp) => {
         // FIX(#5, r4): same defect as heat2D one collection over — the
         // exponential is in the session clock, so the bar cooled to 10⁻⁵ of its
         // boot peak within five minutes and stayed there. 20 replays the
@@ -3247,20 +3302,20 @@ const DIFFERENTIAL_EQUATIONS = {
           const bn=(n%2===0)?0:4/(n*Math.PI);
           u+=bn*Math.sin(n*Math.PI*(x*freq+0.5))*Math.exp(-alpha*n*n*Math.PI**2*Math.max(0,tp*0.01));
         }
-        return u * amp * 0.45 * Math.exp(-z*z*0.25);
-      }
+        return u;
+      }, (v, z, amp) => v * amp * 0.45 * Math.exp(-z*z*0.25)),
     },
     waveEquation: {
       name: 'Wave Equation (1D)',
       formula: '∂²u/∂t² = c² ∂²u/∂x²',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('tfc', (x, t, freq, comp) => {
         const c=0.5+comp*0.8, N=5; let u=0;
         for (let n=1; n<=N; n++) {
           const bn=(n%2===0)?0:4/(n*Math.PI);
           u+=bn*Math.sin(n*Math.PI*(x*freq+0.5))*Math.cos(n*Math.PI*c*t*0.3);
         }
-        return u * amp * 0.45 * Math.exp(-z*z*0.25);
-      }
+        return u;
+      }, (v, z, amp) => v * amp * 0.45 * Math.exp(-z*z*0.25)),
     },
     laplacePDE: {
       name: 'Laplace Equation Solution',
@@ -3273,20 +3328,20 @@ const DIFFERENTIAL_EQUATIONS = {
     eulerMethod: {
       name: 'Euler Method Trajectory',
       formula: 'y_{n+1} = yₙ + h·f(xₙ,yₙ)',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('fc', (x, t, freq, comp) => {
         const h=0.05, steps=Math.round((x+3.5)/7*50);
         let y=0.1, xi=-3.5;
         for (let i=0; i<steps; i++) {
           const dydx=-y*freq*(1+comp*0.5)+Math.sin(xi*freq);
           y+=dydx*h; xi+=h;
         }
-        return y * amp * 0.3 * Math.exp(-z*z*0.3);
-      }
+        return y;
+      }, (v, z, amp) => v * amp * 0.3 * Math.exp(-z*z*0.3)),
     },
     rungeKutta4: {
       name: 'Runge-Kutta RK4',
       formula: 'k₁..k₄ weighted average',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: alongX('tfc', (x, t, freq, comp) => {
         const h=0.1, steps=Math.round((x+3.5)/7*30);
         const F=(xi,y) => -y*freq*(0.5+comp*0.3)+Math.cos(xi+t*0.3);
         let y=0, xi=-3;
@@ -3295,8 +3350,8 @@ const DIFFERENTIAL_EQUATIONS = {
           const k3=F(xi+h/2,y+h*k2/2), k4=F(xi+h,y+h*k3);
           y+=h*(k1+2*k2+2*k3+k4)/6; xi+=h;
         }
-        return y * 0.25 * amp * Math.exp(-z*z*0.3);
-      }
+        return y * 0.25;
+      }, (v, z, amp) => v * amp * Math.exp(-z*z*0.3)),
     },
     beamBending: {
       name: 'Euler–Bernoulli Beam',
@@ -3539,7 +3594,7 @@ const INTEGRAL_TRANSFORMS = {
     stieltjesTransform: {
       name: 'Stieltjes Transform',
       formula: 'Sf(z) = ∫₀^∞ f(t)/(z+t) dt',
-      f(x, z, t, {amp=1, freq=1}) {
+      f: alongX('', (x) => {
         // FIX(r6): the integral runs to infinity and the sum stopped at t = 5,
         // on a midpoint rule with h = 0.25 - worst measured error 1.6e-2 at
         // z = 0.5, an order and a half outside the tier claimed, and the bound
@@ -3553,13 +3608,13 @@ const INTEGRAL_TRANSFORMS = {
           const u=(i+0.5)/N, tv=u/(1-u), jac=1/((1-u)*(1-u));
           sum+=Math.exp(-tv)/(zv+tv)*jac/N;
         }
-        return sum * amp * 0.4 * Math.exp(-z*z*0.3);
-      }
+        return sum;
+      }, (v, z, amp) => v * amp * 0.4 * Math.exp(-z*z*0.3)),
     },
     cauchyIntegral: {
       name: 'Cauchy Integral Formula',
       formula: 'f(z₀) = 1/(2πi)∮ f(z)/(z−z₀) dz, f(z) = z²+c, c = 0.3·comp, R = 2; height is Re f(z₀) inside, 0 outside',
-      f(x, z, t, {amp=1, freq=1, comp=0.5}) {
+      f: ((nodes) => (x, z, t, {amp=1, freq=1, comp=0.5}) => {
         // Numerical evaluation of Cauchy's formula with f(z) = z² + c
         // (c = comp · 0.3), contour = circle of radius R = 2 around origin.
         // By Cauchy's theorem:
@@ -3599,22 +3654,24 @@ const INTEGRAL_TRANSFORMS = {
         // grid-161 vertices differ away from the holes at factory, audio and
         // the slider maxima, at t = 0 and t = 3.7 — and 49 atan2 per vertex (the loop ran k = 0…N inclusive) go
         // with it. Cost: the (unused) generality of a non-circular contour.
-        let regRe = 0, regIm = 0;
+        // Only the imaginary half of the sum is drawn. The contour's nodes and steps
+        // are the same for every vertex, so they come from a table made once a tick.
+        const [ZR, ZI, DR, DI] = nodes(t);
+        let regIm = 0;
         for (let k = 0; k < N; k++) {
-          const phi = k * (2 * Math.PI / N) + t * 0.1;
-          const zRe = R * Math.cos(phi), zIm = R * Math.sin(phi);
           // (f(z) − f(z₀))/(z − z₀) = z + z₀ for f(z) = z² + c
-          const mRe = zRe + z0re, mIm = zIm + z0im;
-          const dzRe = -R * Math.sin(phi) * (2*Math.PI/N);
-          const dzIm =  R * Math.cos(phi) * (2*Math.PI/N);
-          regRe += mRe*dzRe - mIm*dzIm;
-          regIm += mRe*dzIm + mIm*dzRe;
+          const mRe = ZR[k] + z0re, mIm = ZI[k] + z0im;
+          regIm += mRe*DI[k] + mIm*DR[k];
         }
         const n = (z0re*z0re + z0im*z0im < R*R) ? 1 : 0;
         const fRe = z0re*z0re - z0im*z0im + c;
         // Re(I/(2πi)) = Im(I)/2π, and the analytic term contributes f(z₀)·n.
         return ((regIm / (2 * Math.PI)) + fRe * n) * amp * 0.4;
-      }
+      })(perTick(t => {
+        const phi = k => k * (2 * Math.PI / 48) + t * 0.1, step = 2*Math.PI/48;
+        return [k => 2.0 * Math.cos(phi(k)), k => 2.0 * Math.sin(phi(k)), k => -2.0 * Math.sin(phi(k)) * step, k => 2.0 * Math.cos(phi(k)) * step]
+          .map(f => Float64Array.from({length: 48}, (_, k) => f(k)));
+      })),
     },
     stocksFormula: {
       name: 'Green\'s Theorem Flow',
@@ -3641,7 +3698,7 @@ const INTEGRAL_TRANSFORMS = {
     poissonIntegral: {
       name: 'Poisson Integral Formula',
       formula: 'u(r,θ) = 1/(2π) ∫ f(φ)(1−r²)/(1−2r cos(θ−φ)+r²)dφ; f(φ) = cos(3φ+0.3t), r = min(0.9, 0.4·freq·√(x²+z²))',
-      f(x, z, t, {amp=1, freq=1}) {
+      f: ((nodes) => (x, z, t, {amp=1, freq=1}) => {
         // FIX(r6): sixteen nodes alias the boundary data onto itself. For
         // f(phi) = cos(3phi + s) the Poisson integral is exactly r^3*cos(3theta + s),
         // and a trapezoid on N nodes also picks up the modes n = N-3 and N+3
@@ -3650,14 +3707,13 @@ const INTEGRAL_TRANSFORMS = {
         // N = 96 with the radius capped at 0.9 puts the alias at r^93 and the
         // measured worst error at 8.1e-5.
         const r=Math.min(0.9, Math.sqrt(x*x+z*z)*freq*0.4), theta=Math.atan2(z,x);
-        const N=96; let sum=0;
-        for (let k=0; k<N; k++) {
-          const phi=TAU*k/N;
-          const f_phi=Math.cos(3*phi+t*0.3);
-          sum+=f_phi*(1-r*r)/(1-2*r*Math.cos(theta-phi)+r*r);
-        }
+        // cos(theta-phi) by the addition theorem: the nodes' own cosines do not
+        // depend on the vertex, so 192 of them per vertex become two.
+        const N=96, [C, S, F]=nodes(t), ct=Math.cos(theta), st=Math.sin(theta); let sum=0;
+        for (let k=0; k<N; k++) sum+=F[k]*(1-r*r)/(1-2*r*(ct*C[k]+st*S[k])+r*r);
         return sum/N * amp * 0.35;
-      }
+      })(perTick(t => [k => Math.cos(TAU*k/96), k => Math.sin(TAU*k/96), k => Math.cos(3*(TAU*k/96)+t*0.3)]
+        .map(f => Float64Array.from({length: 96}, (_, k) => f(k))))),
     },
     continuousWavelet: {
       // FIX(r11): a scalogram is |W| or |W|^2; the plate is the SIGNED real-Morlet W(a,b), so a ridge is cut into alternating positive and negative bands. The transform itself is right — this is a name about which function of it is drawn.
@@ -3665,7 +3721,7 @@ const INTEGRAL_TRANSFORMS = {
       // viewer reads for an entry — the caption never reaches the DOM.
       name: 'Morlet CWT (signed W)',
       formula: 'W(a,b) = 1/√a ∫ f(t)ψ*((t−b)/a)dt',
-      f(x, z, t, {amp=1, freq=1, comp=1}) {
+      f: ((row) => (x, z, t, {amp=1, freq=1, comp=1}) => {
         // FIX(r6): the integration grid was fixed - twenty samples with step
         // 0.3 over tau in [-3, 3) - while the wavelet's width is the scale a,
         // which runs down to 0.1. A wavelet of width 0.1 oscillating as
@@ -3679,15 +3735,21 @@ const INTEGRAL_TRANSFORMS = {
         // f(b + a*xi) * psi(xi) d(xi), taken over |xi| <= 5 where the Gaussian
         // has fallen to e^{-12.5}. Worst error over the whole scale range 1e-6.
         const b=x*freq, a=0.1+clamp((z+3.5)/7, 0, 1)*2;
+        //
+        // The nodes lie in pairs ±xi and psi is even, so in
+        //   sin(phase + w*xi) = sin(phase)cos(w*xi) + cos(phase)sin(w*xi)
+        // the second term cancels pair by pair: the same 64-node sum is
+        // sin(phase) times a number that depends on the scale alone, and a scale
+        // is a row of the lattice. Same quadrature, same nodes, to 1e-15.
+        return Math.sin(b*(2+comp)*2+t)*row(a, 0, 0, {comp})*Math.sqrt(a) * amp * 0.15;
+      })(alongX('c', (a, t, freq, comp) => {
         let v=0; const N=64, h=10/N;
         for (let i=0; i<N; i++) {
           const xi=-5+(i+0.5)*h;
-          const signal=Math.sin((b+a*xi)*(2+comp)*2+t);
-          const psi=Math.exp(-xi*xi/2)*Math.cos(5*xi);
-          v+=signal*psi*h;
+          v+=Math.cos(a*xi*(2+comp)*2)*Math.exp(-xi*xi/2)*Math.cos(5*xi)*h;
         }
-        return v*Math.sqrt(a) * amp * 0.15;
-      }
+        return v;
+      }, v => v)),
     },
     fourierSlice: {
       name: 'Angle-Swept Sinusoid',
@@ -4432,9 +4494,12 @@ const CELLULAR_AUTOMATA = {
         const cx = W / 2 | 0, cz = H / 2 | 0;
         const grains = 200 + Math.round(comp * 400);
         grid[cz * W + cx] = grains;
-        for (let iter = 0; iter < grains; iter++) {
+        // Until nothing topples: after that a sweep changes nothing.
+        for (let iter = 0, moved = true; moved && iter < grains; iter++) {
+          moved = false;
           for (let r = 1; r < H - 1; r++) for (let c = 1; c < W - 1; c++) {
             if (grid[r * W + c] >= 4) {
+              moved = true;
               grid[r * W + c] -= 4;
               grid[(r - 1) * W + c]++;
               grid[(r + 1) * W + c]++;
@@ -4453,8 +4518,15 @@ const CELLULAR_AUTOMATA = {
     voronoiCA: {
       name: 'Voronoi Tessellation',
       formula: 'Nearest seed wins cell',
-      f(x, z, t, {amp=1, comp=1}) {
-        const N=5+Math.round(comp*8);
+      f: ((points) => (x, z, t, {amp=1, comp=1}) => {
+        const seeds=points(t, 5+Math.round(comp*8));
+        let best=Infinity, bv=0;
+        for (const s of seeds) {
+          const d=Math.sqrt((x*1-s.x)**2+(z*1-s.z)**2);
+          if (d<best) { best=d; bv=s.v; }
+        }
+        return bv * amp;
+      })(perTick((t, N) => {
         const seeds=[];
         for (let i=0; i<N; i++) {
           seeds.push({
@@ -4463,13 +4535,8 @@ const CELLULAR_AUTOMATA = {
             v: (i/N)*0.7
           });
         }
-        let best=Infinity, bv=0;
-        for (const s of seeds) {
-          const d=Math.sqrt((x*1-s.x)**2+(z*1-s.z)**2);
-          if (d<best) { best=d; bv=s.v; }
-        }
-        return bv * amp;
-      }
+        return seeds;
+      })),
     },
     excitableMedia: {
       name: 'Excitable Medium (Barkley spirals)',
@@ -4573,33 +4640,12 @@ const CELLULAR_AUTOMATA = {
       // counter would step the evolution backwards. The
       // caption states the reseed and its period; that is what the display
       // contract asks of it. Full numbers in MATHEMATICAL_ACCURACY.md.
-      f: createCachedHeavySampler((t, {amp = 1, comp = 1}, res) => {
+      f: createCachedHeavySampler(((evolved) => (t, {amp = 1, comp = 1}, res) => {
         const N = 18;                        // 18³ = 5832 cells
         const idx = (xi, yi, zi) => ((xi+N)%N)*N*N + ((yi+N)%N)*N + ((zi+N)%N);
-        let grid = new Uint8Array(N*N*N);
-        // Seed: hash-based density ~30%
-        const seed0 = Math.floor(t*2);
-        for (let xi=0; xi<N; xi++) for (let yi=0; yi<N; yi++) for (let zi=0; zi<N; zi++) {
-          const h = (xi*73856093 ^ yi*19349663 ^ zi*83492791 ^ seed0*2654435761) >>> 0;
-          grid[idx(xi,yi,zi)] = (h & 0xff) < 76 ? 1 : 0;  // ~30%
-        }
-        // Run 3-5 generations of B5-7/S6
-        const generations = 3 + Math.round(comp*2);
-        let next = new Uint8Array(N*N*N);
-        for (let g=0; g<generations; g++) {
-          for (let xi=0; xi<N; xi++) for (let yi=0; yi<N; yi++) for (let zi=0; zi<N; zi++) {
-            // Count Moore neighbors (26 in 3D)
-            let n = 0;
-            for (let dx=-1; dx<=1; dx++) for (let dy=-1; dy<=1; dy++) for (let dz=-1; dz<=1; dz++) {
-              if (dx===0 && dy===0 && dz===0) continue;
-              n += grid[idx(xi+dx, yi+dy, zi+dz)];
-            }
-            const cur = grid[idx(xi,yi,zi)];
-            // B5-7/S6: born if n∈{5,6,7}, survives if n=6
-            next[idx(xi,yi,zi)] = cur ? (n===6 ? 1 : 0) : ((n>=5 && n<=7) ? 1 : 0);
-          }
-          [grid, next] = [next, grid];
-        }
+        // The soup and the number of generations are all the evolution depends on, so
+        // it is run when one of them changes and not on every rebuild.
+        const grid = evolved(Math.floor(t*2), 3 + Math.round(comp*2));
         // Extract y=mid slice into res×res output (with bilinear upsampling)
         const out = new Float32Array(res * res);
         const yMid = (N/2)|0;
@@ -4611,7 +4657,33 @@ const CELLULAR_AUTOMATA = {
           out[r*res + c] = (v / 3) * amp * 0.6;
         }
         return out;
-      }, 64),
+      })(perTick((seed0, generations) => {
+        const N = 18;
+        const idx = (xi, yi, zi) => xi*N*N + yi*N + zi;
+        // Seed: hash-based density ~30%
+        let grid = new Uint8Array(N*N*N);
+        for (let xi=0; xi<N; xi++) for (let yi=0; yi<N; yi++) for (let zi=0; zi<N; zi++) {
+          const h = (xi*73856093 ^ yi*19349663 ^ zi*83492791 ^ seed0*2654435761) >>> 0;
+          grid[idx(xi,yi,zi)] = (h & 0xff) < 76 ? 1 : 0;  // ~30%
+        }
+        // Run 3-5 generations of B5-7/S6
+        let next = new Uint8Array(N*N*N);
+        for (let g=0; g<generations; g++) {
+          for (let xi=0; xi<N; xi++) for (let yi=0; yi<N; yi++) for (let zi=0; zi<N; zi++) {
+            // The 26 Moore neighbours: three runs of nine, less the cell itself.
+            const cur = grid[idx(xi,yi,zi)];
+            let n = -cur;
+            for (let dx=-1; dx<=1; dx++) for (let dy=-1; dy<=1; dy++) {
+              const row = ((xi+dx+N)%N)*N*N + ((yi+dy+N)%N)*N;
+              n += grid[row + (zi ? zi-1 : N-1)] + grid[row + zi] + grid[row + (zi < N-1 ? zi+1 : 0)];
+            }
+            // B5-7/S6: born if n∈{5,6,7}, survives if n=6
+            next[idx(xi,yi,zi)] = cur ? (n===6 ? 1 : 0) : ((n>=5 && n<=7) ? 1 : 0);
+          }
+          [grid, next] = [next, grid];
+        }
+        return grid;
+      })), 64),
     },
     turmite: {
       name: 'Turmite (2D Turing machine)',
@@ -5149,14 +5221,14 @@ export const FIELD_EXTENT = 3.5;
  */
 export function generateSurfaceFromFormula(fn, params = {}, gridSize = 90, extent = FIELD_EXTENT, time = 0) {
   const { amp = 1, freq = 1, comp = 0.5 } = params;
-  const out = new Float32Array(gridSize * gridSize);
+  const out = new Float32Array(gridSize * gridSize), P = { amp, freq, comp };
   const step = (extent * 2) / (gridSize - 1);
   for (let zi = 0; zi < gridSize; zi++) {
     for (let xi = 0; xi < gridSize; xi++) {
       const x = -extent + xi * step;
       const z = -extent + zi * step;
       let y = 0;
-      try { y = fn(x, z, time, { amp, freq, comp }); } catch (_) {}
+      try { y = fn(x, z, time, P); } catch (_) {}
       out[zi * gridSize + xi] = isFinite(y) ? y : 0;
     }
   }
@@ -5217,6 +5289,40 @@ function sampleHeightField(heightField, grid, extent, step, x, z) {
   const a = heightField[r0 + x0] + (heightField[r0 + x1] - heightField[r0 + x0]) * tx;
   const b = heightField[r1 + x0] + (heightField[r1 + x1] - heightField[r1 + x0]) * tx;
   return a + (b - a) * tz;
+}
+
+/**
+ * BufferGeometry.computeVertexNormals(), word for word in its arithmetic, on the
+ * arrays themselves. three's goes through Vector3 and an accessor per number, and
+ * in PTS mode that was the largest single cost of an applied field. Anything but
+ * plain Float32 attributes goes to three.
+ */
+export function vertexNormals(geometry) {
+  const pa = geometry.attributes.position, p = pa?.array, count = pa?.count;
+  if (!(p instanceof Float32Array) || pa.isInterleavedBufferAttribute || pa.itemSize !== 3) { geometry.computeVertexNormals(); return; }
+  const na = geometry.attributes.normal, index = geometry.index?.array ?? null;
+  if (!na || !(na.array instanceof Float32Array) || na.isInterleavedBufferAttribute || na.count !== count) { geometry.computeVertexNormals(); return; }
+  const n = na.array, len = index ? geometry.index.count : count;
+  if (index) n.fill(0);
+  for (let i = 0; i + 2 < len; i += 3) {
+    const a = 3 * (index ? index[i] : i), b = 3 * (index ? index[i + 1] : i + 1), c = 3 * (index ? index[i + 2] : i + 2);
+    const bx = p[b], by = p[b + 1], bz = p[b + 2];
+    const ux = p[c] - bx, uy = p[c + 1] - by, uz = p[c + 2] - bz;
+    const vx = p[a] - bx, vy = p[a + 1] - by, vz = p[a + 2] - bz;
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    if (index) {
+      n[a] += x; n[a + 1] += y; n[a + 2] += z;
+      n[b] += x; n[b + 1] += y; n[b + 2] += z;
+      n[c] += x; n[c + 1] += y; n[c + 2] += z;
+    } else {
+      n[a] = n[b] = n[c] = x; n[a + 1] = n[b + 1] = n[c + 1] = y; n[a + 2] = n[b + 2] = n[c + 2] = z;
+    }
+  }
+  for (let i = 0; i < count * 3; i += 3) {
+    const k = 1 / (Math.sqrt(n[i] * n[i] + n[i + 1] * n[i + 1] + n[i + 2] * n[i + 2]) || 1);
+    n[i] *= k; n[i + 1] *= k; n[i + 2] *= k;
+  }
+  na.needsUpdate = true;
 }
 
 /**
@@ -5410,7 +5516,7 @@ export function applyHeightField(geometry, heightField, basePositions = null, ex
   // work nobody reads: measured in node, 0.97 ms on the 83² boot grid and
   // 3.68 ms on the 161² plate, every applied field, about a fifth of a 60 Hz
   // frame there. The caller says when it is needed.
-  if (normals) geometry.computeVertexNormals();
+  if (normals) vertexNormals(geometry);
 }
 
 /**
@@ -5446,7 +5552,7 @@ export function generateVolumeFromFormula(fn, params = {}, gridSize = 90, extent
   // position when the geometry is known, and the grid is used only for the
   // synthetic flat lattice that has no geometry to speak of.
   const N = basePositions ? basePositions.length / 3 : gridSize * gridSize;
-  const out = new Float32Array(N * 3);
+  const out = new Float32Array(N * 3), P = { amp, freq, comp };
 
   for (let idx = 0; idx < N; idx++) {
     let bx, by, bz;
@@ -5462,7 +5568,7 @@ export function generateVolumeFromFormula(fn, params = {}, gridSize = 90, extent
 
     let dx = 0, dy = 0, dz = 0;
     try {
-      const r = fn(bx, by, bz, time, { amp, freq, comp });
+      const r = fn(bx, by, bz, time, P);
       if (r && isFinite(r.dx)) dx = r.dx;
       if (r && isFinite(r.dy)) dy = r.dy;
       if (r && isFinite(r.dz)) dz = r.dz;
@@ -5503,12 +5609,14 @@ const bandSmoothstep = (a, b, x) => {
  */
 function bandMotion(amp, u, rr, tb, t) {
   const breathe = amp;
-  const ripple  = amp * Math.sin(rr * 9 - t * 3 + u * 12);
-  const shatter = amp * (tb - 0.9) * 1.7 * Math.sin(t * 2 + u * 10);
   const toRipple  = bandSmoothstep(0.25, 0.60, u);
   const toShatter = bandSmoothstep(0.60, 0.92, u);
-  const mid = breathe + (ripple - breathe) * toRipple;
-  return mid + (shatter - mid) * toShatter;
+  // A gesture with no weight is not worked out: at most one sine in most places.
+  const mid = toRipple > 0 && toShatter < 1
+    ? breathe + (amp * Math.sin(rr * 9 - t * 3 + u * 12) - breathe) * toRipple : breathe;
+  if (toShatter === 0) return mid;
+  const shatter = amp * (tb - 0.9) * 1.7 * Math.sin(t * 2 + u * 10);
+  return toShatter < 1 ? mid + (shatter - mid) * toShatter : shatter;
 }
 
 /**
@@ -5649,7 +5757,7 @@ export function applyDisplacementField(geometry, df, basePositions, bandLayer = 
   pos.needsUpdate = true;
   if (band) band.needsUpdate = true;
   if (bandU) bandU.needsUpdate = true;
-  if (normals) geometry.computeVertexNormals();
+  if (normals) vertexNormals(geometry);
 }
 
 /**
@@ -5687,7 +5795,7 @@ export function applyCollapseField(geometry, scalarField, basePositions, baseNor
   pos.needsUpdate = true;
   if (band) band.needsUpdate = true;
   if (bandU) bandU.needsUpdate = true;
-  if (normals) geometry.computeVertexNormals();
+  if (normals) vertexNormals(geometry);
 }
 
 /**
@@ -5720,18 +5828,20 @@ export function applyCollapseField(geometry, scalarField, basePositions, baseNor
 // allocated per call, so it is a doubling of a cost, not a new one.
 let _chartScratch = null;
 
-export function generateCollapseScalarField(fn, params = {}, basePositions, time = 0) {
+export function generateCollapseScalarField(fn, params = {}, basePositions, time = 0, chart = null) {
   const { amp = 1, freq = 1, comp = 0.5 } = params;
   const N = basePositions.length / 3;
   const out = new Float32Array(N);
-  if (!_chartScratch || _chartScratch.theta.length !== N) {
+  if (!chart && (!_chartScratch || _chartScratch.theta.length !== N)) {
     _chartScratch = { theta: new Float32Array(N), phi: new Float32Array(N) };
   }
-  const { theta, phi } = collapseChart(basePositions, _chartScratch);
+  // The chart depends on the body and not on the clock: a caller that keeps the
+  // same body from tick to tick works it out once and passes it in.
+  const { theta, phi } = chart ?? collapseChart(basePositions, _chartScratch), P = { amp, freq, comp };
 
   for (let i = 0; i < N; i++) {
     let s = 0;
-    try { s = fn(theta[i], phi[i], time, { amp, freq, comp }); } catch (_) {}
+    try { s = fn(theta[i], phi[i], time, P); } catch (_) {}
     out[i] = isFinite(s) ? s : 0;
   }
   return out;

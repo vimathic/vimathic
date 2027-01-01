@@ -167,9 +167,10 @@ export class NDIOutput {
       window.electronAPI?.ndiSendFrame?.(imageData);
       this._rafId = requestAnimationFrame(() => this._sendLoop());
     } else {
-      // Browser postMessage: use async convertToBlob — stays fully off the main thread.
+      // Browser postMessage: toBlob encodes off the main thread. (convertToBlob, which
+      // stood here, belongs to OffscreenCanvas; on this canvas it threw.)
       // 1-frame latency is imperceptible for a network stream.
-      this._canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 })
+      new Promise((done, fail) => this._canvas.toBlob(b => (b ? done(b) : fail()), 'image/jpeg', 0.85))
         .then(blob => {
           if (!this.active) return;
           const reader = new FileReader();

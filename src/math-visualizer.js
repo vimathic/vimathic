@@ -83,23 +83,30 @@ export const BAND_MAP_REF_TIME = 7.0;
 // smoke test and an operator debugging a deploy by hand (documents/
 // troubleshooting.md). It is a liveness claim, so every path that disarms the
 // channel must clear it — see MathVisualizer._disableWorker.
+//
+// A page opened from disk has origin `null` and may not load a worker file, which
+// used to leave the single-file deploy — open it, no server needed — working every
+// formula out on the main thread. The build now carries the worker's text inside
+// index.html (plugins/vimathic-inline-worker.js), and a Blob made from it may be
+// run from anywhere. Served pages still use the file; the text is for disk, and
+// for a server the file was never uploaded to.
+function inlineMathWorker() {
+  const source = globalThis.document?.getElementById?.('math-worker-source')?.textContent;
+  if (!source) return null;
+  return new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+}
+
 function createMathWorker() {
   try {
-    const w = new Worker(new URL('./math-worker.js', import.meta.url), { type: 'module' });
+    const w = (globalThis.location?.protocol === 'file:' && inlineMathWorker())
+      || new Worker(new URL('./math-worker.js', import.meta.url), { type: 'module' });
     if (typeof window !== 'undefined') window._vimathic_worker_active = true;
     return w;
   } catch (e) {
     console.warn(
       '[MathVisualizer] Worker unavailable — math will run synchronously on main thread.\n' +
       'Cause:', e.message, '\n' +
-      // FIX: name the case this actually happens in. A page opened over file://
-      // has origin `null`, and a module Worker cannot be constructed from one —
-      // so the deploy README advertises ("open in any modern browser, no server
-      // needed") is precisely the deploy where every deform runs on the main
-      // thread for the whole session. The old hint named a server path, which
-      // is the one situation where there is no server.
-      'Hint: over file:// the page has origin `null` and no worker can be built — serve the ' +
-      'folder over http. Otherwise math-worker-*.js must sit beside index.html on the server.'
+      'Hint: math-worker-*.js must sit beside index.html on the server.'
     );
     if (typeof window !== 'undefined') window._vimathic_worker_active = false;
     return null;
@@ -465,14 +472,14 @@ export class MathVisualizer {
     // FIX(#11): every tick path must advance _frame — a surface-only session
     // left it at 0, where `0 % 2 === 0` waves every frame through.
     //
-    // FIX(#11, r2): _throttle gates only main-thread paths (Volume, Collapse,
-    // Surface sync fallback). main.js already delivers tick() every 2nd rAF on
+    // FIX(#11, r2): _throttle gates only main-thread paths (the sync fallback of
+    // each mode). main.js already delivers tick() every 2nd rAF on
     // mobile, so gating the worker-backed path here stacked a second halving
     // and landed all 192 CPU formulas at ~15Hz; worker ticks spend no
     // main-thread time and have nothing to buy back.
     //
-    // Rates on a 60Hz display: worker Surface 60Hz desktop / 30Hz mobile;
-    // main-thread paths 60Hz / 15Hz.
+    // Rates on a 60Hz display: worker 60Hz desktop / 30Hz mobile; main-thread
+    // paths 60Hz / 15Hz.
     this._frame      = 0;
     this._throttle   = render.isMobile ? 2 : 1;
 
@@ -497,74 +504,11 @@ export class MathVisualizer {
     // FIX(#4, r3): post-startup onerror hits so far — see onerror below.
     this._workerErrors    = 0;
 
-    if (this._worker) {
-      this._worker.onmessage = ({ data }) => {
-        this._workerBusy = false;
-        this._workerAnswered = true;   // FIX(#4, r2): channel proven alive
-        if (data.type === 'result') {
-          // Discard if this result is from a superseded generation —
-          // formula or mode changed while the worker was computing, so
-          // the height field would not match the current geometry intent.
-          // We still clear workerBusy above so the next tick can post.
-          if (data.gen !== undefined && data.gen !== this._generation) {
-            return;
-          }
-          // Discard if we're no longer in surface mode — the worker only
-          // produces height fields, and Volume/Collapse modes don't apply
-          // them. Without this gate, a switch surface→volume mid-tick
-          // would still consume the next worker response and write Y
-          // values over the Volume displacement.
-          if (this._mode !== 'surface') {
-            return;
-          }
-          // Copy the transferred buffer into our persistent receive buffer
-          // so the worker can reuse its own buffer next tick. Without this
-          // copy, every tick allocates a new Float32Array on the main
-          // thread — visible as steady GC pressure on long sessions.
-          if (!this._hfBuffer || this._hfBuffer.length !== data.hf.length) {
-            this._hfBuffer = new Float32Array(data.hf.length);
-          }
-          this._hfBuffer.set(data.hf);
-          this._pendingHF = this._hfBuffer;
-        } else if (data.type === 'error') {
-          // FIX(#4, r3): go through _disableWorker. The worker sends this only
-          // when it has nothing left to serve (it disarms the formula on every
-          // path that reports one), so the channel is done — and clearing
-          // _workerReady on its own left _vimathic_worker_active still claiming
-          // a live worker, the exact lie the e2e guard and the troubleshooting
-          // doc exist to catch.
-          this._disableWorker(`worker reported: ${data.message}`);
-        }
-      };
-
-      // FIX(#4): a module Worker that fails to LOAD does not throw from
-      // `new Worker()` — a 404, a syntax error or a broken import surface
-      // asynchronously, here. Unhandled, the window flag keeps claiming a live
-      // channel while _workerBusy stays latched, so every later frame quietly
-      // takes the sync branch and the failure is never logged.
-      //
-      // FIX(#4, r3): policy — onerror before the first reply means the module
-      // never loaded and the channel really is dead, while onerror after it is
-      // one bad frame worth surviving (up to WORKER_ERROR_TOLERANCE of them),
-      // because disowning the worker is permanent and moves all 192 formulas
-      // onto the main thread, throttled, for the rest of the session. Formula
-      // exceptions never arrive here at all: math-worker.js reports them as
-      // error messages, so a throw reaching this handler is worker-level.
-      this._worker.onerror = (e) => {
-        const reason = (e && e.message) ? e.message : 'worker failed to load or threw';
-        if (!this._workerAnswered || ++this._workerErrors > WORKER_ERROR_TOLERANCE) {
-          this._disableWorker(reason);
-          return;
-        }
-        // Release the gate so the next tick can post again.
-        this._workerBusy = false;
-        console.warn('[MathVisualizer] Worker threw — keeping the channel:', reason);
-      };
-      // A reply that cannot be deserialised is unrecoverable for this instance.
-      this._worker.onmessageerror = () => {
-        this._disableWorker('worker reply could not be deserialised');
-      };
-    }
+    // The body the worker was last given — see _tellWorkerBody.
+    this._workerBody      = null;
+    // Whether the copy of the worker inside the page is the one in use.
+    this._workerInline    = globalThis.location?.protocol === 'file:';
+    if (this._worker) this._bindWorker();
 
     // ── Surface blend state ─────────────────────────────────────────────
     // Persistent buffers so a formula change does not allocate during the
@@ -591,8 +535,6 @@ export class MathVisualizer {
     // _baseNormals    — parallel to _basePositions; Collapse projects its
     //                   scalar field along the surface normal.
     // _basePts*       — same pair for the optional points-mesh proxy.
-    // _dfBuffer       — displacement field reused each Volume tick.
-    // _collapseBuf    — scalar field reused each Collapse tick.
     //
     // _pristinePositions — clean geometry snapshot taken once per shape,
     //                   right after RenderEngine.setShape builds new geo.
@@ -622,8 +564,8 @@ export class MathVisualizer {
     this._pristinePtsPositions = null;
     this._pristinePtsNormals   = null;
     this._volumeFn         = null;
-    this._dfBuffer         = null;
-    this._collapseBuf      = null;
+    this._chart            = null;   // Collapse's (θ, φ) per vertex, and the body it is of
+    this._chartOf          = null;
     this._collapseStrength = 1.0;
 
     // ── Volume time accumulator ─────────────────────────────────────────
@@ -1138,51 +1080,72 @@ export class MathVisualizer {
    * formula is active. Geometry restoration on mode exit is handled by
    * setMode('surface'), not here.
    *
-   * Runs synchronously on the main thread: the worker protocol is grid-
-   * oriented, and routing per-vertex spherical evaluation through it
-   * would require a different message shape for marginal gain.
+   * Evaluated in the worker, like Surface. It used to run on the main thread "for
+   * marginal gain", and the gain is the frame: one field of Poisson Integral on
+   * the 39 366-vertex box cost about 60 ms there, every frame. The worker is given
+   * the body once, when it changes, and keeps its chart.
    */
   _tickCollapse(time) {
     if (!this._formulaFn || !this._basePositions || !this._baseNormals) return;
 
     this._frame++;
-    if (this._frame % this._throttle !== 0) return;
-
-    const { beatInt } = this.audio;
-    const audioParams = this._formulaParams();
-    const t = this._formulaClock(time + beatInt * 0.3);
-
-    const N = this._basePositions.length / 3;
-    if (!this._collapseBuf || this._collapseBuf.length !== N) {
-      this._collapseBuf = new Float32Array(N);
+    if (this._pendingHF) {
+      const sf = this._pendingHF;
+      this._pendingHF = null;
+      this._applyCollapse(sf);
     }
 
-    const sf = generateCollapseScalarField(
-      this._formulaFn, audioParams, this._basePositions, t
-    );
+    const audioParams = this._formulaParams();
+    const t = this._formulaClock(time + this.audio.beatInt * 0.3);
 
-    // Scale displacement by the current shape-morph progress so a
-    // collapse-mode formula does not snap into full strength mid-morph.
-    // Matches how Surface mode multiplies pos.y by uMorphProgress.
-    const morphScale = this.render.U.uMorphProgress?.value ?? 1.0;
-    const strength   = this._collapseStrength * morphScale;
-
-    applyCollapseField(
-      this.render.gpuMesh.geometry, sf,
-      this._basePositions, this._baseNormals, strength, this._bandLayer(), this._liveNormals()
-    );
+    // A points proxy with a body of its own needs a second field, which the
+    // channel does not carry. No such proxy ships; it is served here, as before.
     const ptsGeo = this._ownPtsGeometry();
+    if (!ptsGeo) {
+      this._tellWorkerBody();
+      const asked = this._askWorker({ mode: 'collapse', time: t, audioParams });
+      if (asked === 'done') return;
+      if (asked !== 'stalled' && this._frame % this._throttle !== 0) return;
+    } else if (this._frame % this._throttle !== 0) return;
+
+    if (this._chartOf !== this._basePositions) {
+      this._chart   = collapseChart(this._basePositions);
+      this._chartOf = this._basePositions;
+    }
+    this._applyCollapse(generateCollapseScalarField(this._formulaFn, audioParams, this._basePositions, t, this._chart));
     if (ptsGeo && this._basePtsPositions && this._basePtsNormals) {
       // A proxy with its own geometry can carry a different vertex count, so
       // the scalar field is recomputed for it rather than reused.
-      const sfPts = generateCollapseScalarField(
-        this._formulaFn, audioParams, this._basePtsPositions, t
-      );
+      const sfPts = generateCollapseScalarField(this._formulaFn, audioParams, this._basePtsPositions, t);
       applyCollapseField(
         ptsGeo, sfPts,
-        this._basePtsPositions, this._basePtsNormals, strength, this._bandLayer(), this._liveNormals()
+        this._basePtsPositions, this._basePtsNormals, this._collapseNow(), this._bandLayer(), this._liveNormals()
       );
     }
+    this._generation++;   // as in _tickSurface: an older answer must not follow this one
+  }
+
+  /**
+   * Scale displacement by the current shape-morph progress so a collapse-mode
+   * formula does not snap into full strength mid-morph. Matches how Surface mode
+   * multiplies pos.y by uMorphProgress.
+   */
+  _collapseNow() {
+    return this._collapseStrength * (this.render.U.uMorphProgress?.value ?? 1.0);
+  }
+
+  _applyCollapse(sf) {
+    applyCollapseField(
+      this.render.gpuMesh.geometry, sf,
+      this._basePositions, this._baseNormals, this._collapseNow(), this._bandLayer(), this._liveNormals()
+    );
+  }
+
+  /** Give the worker the body Collapse and Volume evaluate at, once per body. */
+  _tellWorkerBody() {
+    if (!this._workerReady || !this._worker || this._workerBody === this._basePositions) return;
+    this._workerBody = this._basePositions;
+    this._worker.postMessage({ type: 'body', base: this._basePositions });
   }
 
   /** Volume tick: full XYZ displacement from base positions. */
@@ -1190,7 +1153,11 @@ export class MathVisualizer {
     if (!this._volumeFn || !this._basePositions) return;
 
     this._frame++;
-    if (this._frame % this._throttle !== 0) return;
+    if (this._pendingHF) {
+      const df = this._pendingHF;
+      this._pendingHF = null;
+      this._applyVolume(df);
+    }
 
     // Advance the internal time accumulator only when not paused. Two
     // guards on dt: reject backwards jumps (rAF clock quirks under DST or
@@ -1214,10 +1181,16 @@ export class MathVisualizer {
     // structural, and FIX(r6) above it is what the copy cost the second time.
     const audioParams = this._formulaParams();
 
-    const count = this._basePositions.length / 3;
-    if (!this._dfBuffer || this._dfBuffer.length !== count * 3) {
-      this._dfBuffer = new Float32Array(count * 3);
+    // A formula of the catalogue goes to the worker; one handed over as a function
+    // (setVolumeFn) cannot travel and is worked out here.
+    const key = catalogueEntry(VOLUME_FORMULAS, this._volumeKey)?.f === this._volumeFn ? this._volumeKey : null;
+    let asked = 'sync';
+    if (key) {
+      this._tellWorkerBody();
+      asked = this._askWorker({ mode: 'volume', volumeKey: key, time: this._formulaClock(this._volumeAccumTime), audioParams });
+      if (asked === 'done') return;
     }
+    if (asked !== 'stalled' && this._frame % this._throttle !== 0) return;
 
     const df = generateVolumeFromFormula(
       this._volumeFn, audioParams,
@@ -1227,7 +1200,11 @@ export class MathVisualizer {
       this._gridSize, 3.5, this._formulaClock(this._volumeAccumTime),
       this._basePositions
     );
+    this._applyVolume(df);
+    this._generation++;
+  }
 
+  _applyVolume(df) {
     // The band layer reaches VOLUME and COLLAPSE too. It did not at first, and
     // the symptom was the worst kind of nothing: the slider moved, its readout
     // counted, presets and autosave stored the value, and not one pixel changed
@@ -1270,6 +1247,129 @@ export class MathVisualizer {
     const audioParams = this._formulaParams();
     const t = this._formulaClock(time + beatInt * 0.3);
 
+    const asked = this._askWorker({ mode: 'surface', time: t, gridSize: this._gridSize, extent: 3.5, audioParams });
+    if (asked === 'done') return;
+
+    // Sync fallback: compute on main thread and apply immediately.
+    if (!this._formulaFn) return;
+    // FIX(#11, r2): the mobile gate lives here — the one Surface path that
+    // spends main-thread time, so the one with CPU to buy back. A stalled frame
+    // is exempt: the watchdog skipped the post so this branch covers it.
+    if (asked !== 'stalled' && this._frame % this._throttle !== 0) return;
+    const hf = generateSurfaceFromFormula(this._formulaFn, audioParams, this._gridSize, 3.5, t);
+    this._applyHFWithBlend(hf);
+    // FIX: a main-thread apply supersedes the tick still in flight. Without
+    // this the worker's answer for an OLDER time arrives carrying the current
+    // generation, is accepted, and is applied at the top of the next tick — the
+    // surface steps backwards one frame and then forwards again. Bumping the
+    // generation reuses the guard in onmessage that already exists for a
+    // formula changing mid-computation; the worker echoes gen unchanged, so
+    // nothing on that side needs to know. Since FIX(cpu double work) a tick can
+    // be in flight here only on a stalled frame or before the channel's first
+    // reply: those are the main-thread applies that run beside a live worker.
+    this._generation++;
+  }
+
+  /** Tear down the worker. Called from main.js on beforeunload. */
+  dispose() {
+    if (this._worker) { this._worker.terminate(); this._worker = null; }
+  }
+
+  // ── Private — worker channel ─────────────────────────────────────────────
+
+  _bindWorker() {
+    this._worker.onmessage = ({ data }) => {
+      this._workerBusy = false;
+      this._workerAnswered = true;   // FIX(#4, r2): channel proven alive
+      if (data.type === 'result') {
+        // Discard if this result is from a superseded generation —
+        // formula or mode changed while the worker was computing, so
+        // the height field would not match the current geometry intent.
+        // We still clear workerBusy above so the next tick can post.
+        if (data.gen !== undefined && data.gen !== this._generation) {
+          return;
+        }
+        // Discard a field of another DEFORM mode: a height field, a scalar
+        // per vertex and a vector per vertex are three different arrays.
+        // Without this gate, a switch surface→volume mid-tick would still
+        // consume the next worker response and write Y values over the
+        // Volume displacement.
+        if ((data.mode ?? 'surface') !== this._mode) return;
+        // Copy the transferred buffer into our persistent receive buffer
+        // so the worker can reuse its own buffer next tick. Without this
+        // copy, every tick allocates a new Float32Array on the main
+        // thread — visible as steady GC pressure on long sessions.
+        if (!this._hfBuffer || this._hfBuffer.length !== data.hf.length) {
+          this._hfBuffer = new Float32Array(data.hf.length);
+        }
+        this._hfBuffer.set(data.hf);
+        this._pendingHF = this._hfBuffer;
+      } else if (data.type === 'error') {
+        // FIX(#4, r3): go through _disableWorker. The worker sends this only
+        // when it has nothing left to serve (it disarms the formula on every
+        // path that reports one), so the channel is done — and clearing
+        // _workerReady on its own left _vimathic_worker_active still claiming
+        // a live worker, the exact lie the e2e guard and the troubleshooting
+        // doc exist to catch.
+        this._disableWorker(`worker reported: ${data.message}`);
+      }
+    };
+
+    // FIX(#4): a module Worker that fails to LOAD does not throw from
+    // `new Worker()` — a 404, a syntax error or a broken import surface
+    // asynchronously, here. Unhandled, the window flag keeps claiming a live
+    // channel while _workerBusy stays latched, so every later frame quietly
+    // takes the sync branch and the failure is never logged.
+    //
+    // FIX(#4, r3): policy — onerror before the first reply means the module
+    // never loaded and the channel really is dead, while onerror after it is
+    // one bad frame worth surviving (up to WORKER_ERROR_TOLERANCE of them),
+    // because disowning the worker is permanent and moves all 192 formulas
+    // onto the main thread, throttled, for the rest of the session. Formula
+    // exceptions never arrive here at all: math-worker.js reports them as
+    // error messages, so a throw reaching this handler is worker-level.
+    this._worker.onerror = (e) => {
+      const reason = (e && e.message) ? e.message : 'worker failed to load or threw';
+      // The file did not load — a 404, most often. The page carries a copy.
+      if (!this._workerAnswered && !this._workerInline && this._useInlineWorker()) return;
+      if (!this._workerAnswered || ++this._workerErrors > WORKER_ERROR_TOLERANCE) {
+        this._disableWorker(reason);
+        return;
+      }
+      // Release the gate so the next tick can post again.
+      this._workerBusy = false;
+      console.warn('[MathVisualizer] Worker threw — keeping the channel:', reason);
+    };
+    // A reply that cannot be deserialised is unrecoverable for this instance.
+    this._worker.onmessageerror = () => {
+      this._disableWorker('worker reply could not be deserialised');
+    };
+  }
+
+  /** Swap a worker that never loaded for the copy inside the page. */
+  _useInlineWorker() {
+    this._workerInline = true;
+    let w = null;
+    try { w = inlineMathWorker(); } catch (_) {}
+    if (!w) return false;
+    this._worker.terminate?.();
+    this._worker     = w;
+    this._workerBusy = false;
+    this._workerBody = null;
+    this._bindWorker();
+    if (this._collId) w.postMessage({ type: 'setFormula', collectionId: this._collId, formulaKey: this._formulaKey });
+    return true;
+  }
+
+  /**
+   * Hand one tick to the worker.
+   *
+   * @returns {'done'|'sync'|'stalled'} done: the frame has nothing left to do, the
+   *   answer will be applied by a later one. sync: no worker to ask, or one that
+   *   has not proven itself yet — compute here. stalled: the same, and the frame
+   *   covers for a channel that went quiet, so no throttle applies.
+   */
+  _askWorker(tick) {
     // FIX(#4): stall watchdog. An unanswered post latches _workerBusy, and the
     // worker path is then never retried — later frames fall through to the sync
     // branch silently. Releasing the gate lets a merely slow channel recover;
@@ -1320,47 +1420,15 @@ export class MathVisualizer {
       if (!this._workerBusy) {
         this._workerBusy = true;
         this._workerPostTime = performance.now();   // FIX(#4): watchdog baseline
-        this._worker.postMessage({
-          type: 'tick',
-          time: t,
-          gridSize: this._gridSize,
-          extent: 3.5,
-          audioParams,
-          gen: this._generation,
-        });
-        return;
+        this._worker.postMessage({ type: 'tick', ...tick, gen: this._generation });
+        return 'done';
       }
       // A tick is in flight. A channel that has answered before is waited on;
       // during the cold start this frame falls through and computes.
-      if (this._workerAnswered) return;
+      if (this._workerAnswered) return 'done';
     }
-
-    // Sync fallback: compute on main thread and apply immediately.
-    if (!this._formulaFn) return;
-    // FIX(#11, r2): the mobile gate lives here — the one Surface path that
-    // spends main-thread time, so the one with CPU to buy back. A stalled frame
-    // is exempt: the watchdog skipped the post so this branch covers it.
-    if (!stalled && this._frame % this._throttle !== 0) return;
-    const hf = generateSurfaceFromFormula(this._formulaFn, audioParams, this._gridSize, 3.5, t);
-    this._applyHFWithBlend(hf);
-    // FIX: a main-thread apply supersedes the tick still in flight. Without
-    // this the worker's answer for an OLDER time arrives carrying the current
-    // generation, is accepted, and is applied at the top of the next tick — the
-    // surface steps backwards one frame and then forwards again. Bumping the
-    // generation reuses the guard in onmessage that already exists for a
-    // formula changing mid-computation; the worker echoes gen unchanged, so
-    // nothing on that side needs to know. Since FIX(cpu double work) a tick can
-    // be in flight here only on a stalled frame or before the channel's first
-    // reply: those are the main-thread applies that run beside a live worker.
-    this._generation++;
+    return stalled ? 'stalled' : 'sync';
   }
-
-  /** Tear down the worker. Called from main.js on beforeunload. */
-  dispose() {
-    if (this._worker) { this._worker.terminate(); this._worker = null; }
-  }
-
-  // ── Private — worker channel ─────────────────────────────────────────────
 
   /**
    * FIX(#4): disarm the worker channel after an unrecoverable failure and fall

@@ -72,7 +72,7 @@ assert.ok(/time\s*\+=/.test(ANIMATE_SRC),
 assert.ok(/lastFrameT/.test(ANIMATE_SRC),
   'extracted animate() has no frame stamp — FIX(#50) has been rewritten, update this guard');
 
-// isMobile / RENDER_FRAME_SKIP / UNIFORM_INTERVAL from their own declarations,
+// isMobile / RENDER_FRAME_SKIP from their own declarations,
 // so window width and UA are judged by the same code the app ships.
 const declOf = (name) => {
   const m = new RegExp('^\\s*const\\s+' + name + '\\s*=.*$', 'm').exec(SRC);
@@ -83,8 +83,7 @@ function deviceConfig({ ua, width }) {
   const fn = new Function('navigator', 'window', `
     ${declOf('isMobile')}
     ${declOf('RENDER_FRAME_SKIP')}
-    ${declOf('UNIFORM_INTERVAL')}
-    return { RENDER_FRAME_SKIP, UNIFORM_INTERVAL };
+    return { RENDER_FRAME_SKIP };
   `);
   return fn({ userAgent: ua }, { innerWidth: width });
 }
@@ -113,11 +112,9 @@ function makeAnimate(animateSrc, dev) {
     frames: 0,
     lastT: vnow,
     lastFrameT: vnow,
-    lastUniformUpdate: 0,
     renderFrameCounter: 0,
     isFrozen: false,
     RENDER_FRAME_SKIP: dev.RENDER_FRAME_SKIP,
-    UNIFORM_INTERVAL: dev.UNIFORM_INTERVAL,
     performance: { now: () => vnow },
     requestAnimationFrame: () => {},
     Math,

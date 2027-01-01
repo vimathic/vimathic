@@ -10,7 +10,7 @@
 // `isMobile` was false on the largest touch class the app has.
 //
 // Downstream that boolean alone decides planeSegs (160 vs 80), RENDER_FRAME_SKIP,
-// UNIFORM_INTERVAL, MSAA, the device-pixel-ratio cap — iPads are DPR 2, so the
+// the device-pixel-ratio cap — iPads are DPR 2, so the
 // backing store came out 2.25× the intended area — the perf tier, the math
 // worker throttle, about twenty geometry LOD choices, every transition duration
 // and two GPU-budget refusals.

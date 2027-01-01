@@ -183,6 +183,13 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Changed
 
+- **Speed audit of the older code.** COLLAPSE and VOLUME are computed in the math
+  worker, as SURFACE already was; they used to take the frame's own time. The
+  worker also runs when the page is opened from disk, or its file is missing:
+  `index.html` carries a copy. Twenty-eight formulas of x alone remember their
+  columns, and the dearest of the rest share per-tick tables. Applying a field is
+  about twice as fast. 189 of the 192 formulas give the same heights to the last
+  bit, two more to 1e-12, and the third is *Winding Number*, corrected at its rim.
 - **Intro track:** *Stilicium* (MP3 320 kbps).
 - **License: MIT** (was BUSL-1.1). The bundled intro track keeps its own
   terms; they and the third-party attributions are in `NOTICE.md`.
@@ -280,6 +287,17 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Fixed
 
+- **Stutter in every shader.** The clock reached the shaders through a 16 ms
+  throttle (33 on a phone), so a frame that came a hair early repeated the last
+  one: about one in eight on a phone, every second one on a 120 Hz screen.
+- **TAB AUDIO and SYSTEM AUDIO** asked for sound without a picture, which the
+  specification makes browsers refuse.
+- The same track could not be added again after CLEAR; files the system has no
+  type for (flac, opus, m4a) were dropped without a word.
+- Answering "stay" when the browser asks about leaving left the page without its
+  sound and its worker.
+- A phone that closes the tab now saves the state; so does a Cymatics setting
+  changed by MIDI or a drag key.
 - Live input — microphone, browser tab, system audio — is no longer played
   back through the speakers.
 - TRANSPARENT BG stays transparent at the default Bloom.

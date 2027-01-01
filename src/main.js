@@ -194,25 +194,16 @@ mathViz.setFormula('differentialEqs', 'pendulumNonLinear');
 // beforeunload flush, so from this point on the state survives reloads.
 ui.bootPersist();
 
-// ── The file:// deploy costs two things, and said nothing about either ──────
+// ── The file:// deploy costs one thing, and said nothing about it ───────────
 //
 // README advertises `dist/index.html ← open in any modern browser, no server
 // needed` and "Share it as a file attachment. Open from USB. Works offline."
-// Two of those words are doing more work than the code can support:
-//
-//   • The math worker cannot be built at all. A page opened over file:// has
-//     origin `null`, and a module Worker cannot be constructed from one, so
-//     every deform runs on the main thread for the whole session.
-//   • The bundled intro track cannot be fetched. fetch() refuses the file
-//     scheme, so the playlist starts empty.
-//
-// Both degrade rather than break — the app runs, slower and quieter — and both
-// used to report only to the console, each under a comment claiming file://
-// was supported. One line on screen, once, naming what is missing and what to
-// do about it. Not an error: this deploy is a documented, working one, and the
-// operator chose it. It is only that they were owed the trade-off.
+// The bundled intro track cannot be fetched from there — fetch() refuses the file
+// scheme — so the playlist starts empty. One line on screen, once. (The math
+// worker used to be the second cost; the page carries its own copy now, see
+// plugins/vimathic-inline-worker.js.)
 if (globalThis.location?.protocol === 'file:') {
-  ui._showToast('Opened as a file: no math worker, no intro track. Serve the folder over http for full speed.');
+  ui._showToast('Opened as a file, so without the intro track: add music of your own.');
 }
 
 // ── Hotkeys ───────────────────────────────────────────────────────────────────
@@ -518,7 +509,11 @@ window.addEventListener('keydown', e => {
 window.addEventListener('resize', () => render.onResize());
 
 // ── Cleanup ───────────────────────────────────────────────────────────────────
-window.addEventListener('beforeunload', () => {
+// pagehide, not beforeunload: that one asks, and the answer can be "stay" — the
+// film maker makes the browser ask — which left a page whose sound and worker
+// had already been torn down. `persisted`: kept in memory, and may come back.
+window.addEventListener('pagehide', e => {
+  if (e.persisted) return;
   audio.dispose();
   // cancel(), not clear(): nothing should arrive after this point, and an
   // import in flight is the one thing that still could.
@@ -559,9 +554,6 @@ DOM.btnToggleGrid.addEventListener('click', () => {
   DOM.btnToggleGrid.style.opacity = render.grid.visible ? '1' : '0.45';
 });
 
-// Throttle uniform pushes: 30 fps on mobile, 60 fps on desktop.
-const UNIFORM_INTERVAL = isMobile ? 33 : 16;
-
 // Render-rate cap. On mobile we halve the rAF rate so the entire
 // animate() body runs at ~30 fps (or ~60 on 120Hz ProMotion displays
 // instead of 120). Audio analysis, math worker tick, and composer
@@ -576,7 +568,7 @@ const UNIFORM_INTERVAL = isMobile ? 33 : 16;
 const RENDER_FRAME_SKIP = isMobile ? 2 : 1;
 let renderFrameCounter = 0;
 
-let time = 0, frames = 0, lastT = performance.now(), lastUniformUpdate = 0;
+let time = 0, frames = 0, lastT = performance.now();
 // FIX(#50): frame stamp for the formula clock's dt. Deliberately separate from
 // `lastT`, which is the FPS counter's one-second window and resets once a
 // second — a dt taken from it would run the clock at 1/20th speed.
@@ -683,11 +675,13 @@ function animate() {
   if (sound.active) sound.update(dt, now);
   else mathViz.tick(time);
 
-  // Push audio values to GPU uniforms (throttled, see UNIFORM_INTERVAL).
-  if (now - lastUniformUpdate >= UNIFORM_INTERVAL) {
-    lastUniformUpdate = now;
-    render.updateUniforms(time, audio);
-  }
+  // Push the clock and the audio to the shaders, on every frame that is drawn.
+  // This used to sit behind a throttle of 16 ms (33 on a phone), which is one
+  // frame to within the jitter of the timer: a frame that came 0.1 ms early was
+  // drawn with the clock of the one before. Measured on the phone path, 4 frames
+  // in 30 repeated their neighbour, and a 120 Hz screen saw every second one
+  // repeated. The push is a few dozen assignments; the stutter was visible.
+  render.updateUniforms(time, audio);
 
   // Lights + environment.
   render.updateLights(time, audio);

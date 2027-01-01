@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { vimathicDocs } from './plugins/vimathic-docs.js';
 import { vimathicBuildInfo } from './plugins/vimathic-build-info.js';
+import { vimathicInlineWorker } from './plugins/vimathic-inline-worker.js';
 import { vimathicLicenses } from './plugins/vimathic-licenses.js';
 
 /**
@@ -41,6 +42,9 @@ export default defineConfig({
     // bundle size in llms.txt — so the notices have to be appended before that
     // measurement, or the figure describes a file that is no longer the one
     // being shipped.
+    // Before the licences and the docs for the same reason: both read or measure
+    // the finished index.html.
+    vimathicInlineWorker(),
     vimathicLicenses(),
     vimathicDocs({ dir: 'documents' }),
     vimathicBuildInfo(),

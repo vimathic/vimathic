@@ -43,15 +43,15 @@ If something isn't working, this list covers ~90% of issues. Symptoms in **bold*
 ### **Frame rate is low (15–30 fps)**
 
 - Window too large. Resize the browser to ~1280×720; performance scales quadratically with pixel count.
-- Heavy formula on heavy mesh. Switch to a simpler formula (try **Surface → Trigonometry** category) or a smaller shape (Plane, Cylinder). With the math Web Worker running, a heavy CPU formula no longer drags the whole picture down: the surface then moves at the rate the worker manages, while the camera, the GPU and the panel keep the full frame rate.
+- Heavy formula on heavy mesh. Switch to a simpler formula (try **Surface → Trigonometry** category) or a smaller shape (Plane, Cylinder). With the math Web Worker running, a heavy CPU formula, in SURFACE, VOLUME or COLLAPSE, no longer drags the whole picture down: the surface then moves at the rate the worker manages, while the camera, the GPU and the panel keep the full frame rate.
 - Post-processing stack is heavy, and the panel cannot lighten it. The Bloom slider sets the glow's *strength*, not whether the pass runs: the bright-pass extract, the five blurred mip levels and the composite all execute at 0 exactly as they do at 1.5. Shrink the window instead. (God Rays and Motion Blur exist in the engine but ship disabled, with no panel control — they are never the culprit. The one pass you can switch off is the afterglow that the **smoke** particle style borrows in PTS mode and the **Trails** wire style borrows in WIRE mode: pick another style and it stops rendering. In WIRE, **Hidden line**, **Hologram**, **Rows**, **Contours** and **Glass** also draw the body a second time under the lines, and **Lattice** draws over the whole body — *Classic* drops that too.)
 - Browser tab is in the background. Some browsers throttle backgrounded tabs to 1 fps. Bring the tab to foreground.
 
 ### **Web Worker not active (math runs slow)**
 
-- After deployment, the math Web Worker is a separate file (`math-worker-XXX.js`). It must be deployed alongside `index.html` at the same path.
+- The math Web Worker is a separate file (`math-worker-XXX.js`), and `index.html` carries a copy of it for when the file is missing or the page is opened from disk. So this should be rare: a browser extension or a security policy that forbids `blob:` workers is the usual cause.
 - The console will log `[MathVisualizer] Worker unavailable — math will run synchronously on main thread` once if it fails to load.
-- Fix: re-upload `math-worker-XXX.js` to the same directory as `index.html` on your server.
+- Fix: put `math-worker-XXX.js` in the same directory as `index.html` on your server.
 
 ### **Screen tearing or stuttering**
 
@@ -175,7 +175,6 @@ If something isn't working, this list covers ~90% of issues. Symptoms in **bold*
 
 ### **Works in dev mode but not in deployed build**
 
-- The math worker file (`math-worker-XXX.js`) wasn't uploaded alongside `index.html`. Both files must be at the same path on the server, or the worker falls back to slower main-thread computation.
 - CDN cached an old build. Hard reload: `Ctrl+Shift+R` (Cmd+Shift+R on Mac), or clear browser cache for the site.
 
 ### **MIDI worked yesterday, not today**
@@ -229,6 +228,6 @@ The About modal and the static docs site are pure HTML/CSS/JS and work everywher
 - **Check the browser console** (F12 → Console). Most failures log a clear message.
 - **Try in Chrome incognito mode** — rules out extensions interfering.
 - **Update Chrome / Edge / Firefox** to the latest version.
-- **Verify the math worker is loaded.** Open the browser console and type `_vimathic_worker_active` — should be `true`. If `false`, the `math-worker-*.js` file is missing or at the wrong path.
+- **Verify the math worker is loaded.** Open the browser console and type `_vimathic_worker_active` — should be `true`. If `false`, neither the `math-worker-*.js` file nor the copy inside the page could be started.
 
 If you've checked all of the above and have a reproducible issue, file it at the project's GitHub repository with: browser + OS, what you did, what you expected, what happened, console output.

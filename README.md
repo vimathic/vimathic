@@ -41,12 +41,10 @@ Drop in a track — 192 mathematical formulas come to life on screen, driven by 
 ```
 dist/index.html   ← open in any modern browser, no server needed
 ```
-Two things a browser will not give a page opened straight off disk, both of
-which degrade rather than break, and both of which the app now says once on
-screen: the math worker cannot be constructed from a `file://` origin, so
-deforms run on the main thread, and the bundled intro track cannot be fetched,
-so the playlist starts empty. Serving the folder over http — `npx serve dist`,
-or any static server — gets both back.
+One thing a browser will not give a page opened straight off disk: the bundled
+intro track cannot be fetched, so the playlist starts empty. Everything else runs
+at full speed — `index.html` carries its own copy of the math worker. Serving the
+folder over http — `npx serve dist`, or any static server — gets the track back.
 
 **Option C — dev mode:**
 ```bash

@@ -1846,7 +1846,10 @@ export class RenderEngine {
     this.camera.position.set(0, -7, 0.001);
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !isMobile,
+      // The canvas only ever receives the composer's last full-screen pass, and
+      // multisampling smooths the edges of triangles: that pass has none on screen.
+      // `true` bought no smoothness and cost four samples per pixel to fill.
+      antialias: false,
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
       alpha: true,   // required for transparent background output

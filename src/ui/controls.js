@@ -37,7 +37,11 @@ export function bindControls(ui) {
   document.getElementById('next-btn').addEventListener('click',  () => a.nextTrack());
   document.getElementById('pl-clear').addEventListener('click',  () => { a.clearPlaylist(); ui.renderPL(); });
   document.getElementById('pl-drop') .addEventListener('click',  () => document.getElementById('audio-file').click());
-  document.getElementById('audio-file').addEventListener('change', e => { if (e.target.files.length) a.addFiles(e.target.files); });
+  document.getElementById('audio-file').addEventListener('change', e => {
+    if (e.target.files.length) a.addFiles(Array.from(e.target.files));
+    // Or the same file, picked again after CLEAR, would fire no 'change' at all.
+    e.target.value = '';
+  });
   document.body.addEventListener('dragover', e => e.preventDefault());
   document.body.addEventListener('drop',     e => { e.preventDefault(); if (e.dataTransfer.files.length) a.addFiles(e.dataTransfer.files); });
 
