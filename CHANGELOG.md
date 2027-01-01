@@ -287,6 +287,9 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Fixed
 
+- **Camera presets ran at the speed of the screen**: twice as fast at 120 Hz, at
+  half speed on a phone. They now move at one speed everywhere, the one they have
+  always had on a 60 Hz monitor.
 - **Stutter in every shader.** The clock reached the shaders through a 16 ms
   throttle (33 on a phone), so a frame that came a hair early repeated the last
   one: about one in eight on a phone, every second one on a 120 Hz screen.

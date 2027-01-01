@@ -410,7 +410,7 @@ export class CameraSystem {
   }
 
   /**
-   * Per-frame evaluation of the active script. Builds the ctx bag once,
+   * One step of the active script, 60 a second (see advance()). Builds the ctx bag once,
    * runs the active keyframe (if any) as a pre-script, then the main
    * script. Both can mutate ctx.cam / ctx.target / ctx.fov / ctx.roll /
    * ctx.rotAngle; we copy the final values back onto the three.js camera
@@ -524,6 +524,58 @@ export class CameraSystem {
   applyRoll() {
     if (!this.isScriptDriving() || !this.cpRoll) return;
     this.camera.rotateZ(this.cpRoll);
+  }
+
+  // ── The camera's own clock ───────────────────────────────────────────────
+  //
+  // Scripts and physics move by a step per call (state.phase += .012), and they
+  // were tuned at 60 calls a second. Called once per drawn frame, the same preset
+  // ran twice as fast on a 120 Hz screen and at half speed on a phone. They are
+  // called 60 times a second now: twice in a phone's frame, on every other frame
+  // at 120 Hz, and there the frames between are drawn between the two poses, or
+  // the camera would visibly tick under a body that glides. On a 60 Hz screen it
+  // is one call per frame and nothing in between, exactly as it always was.
+
+  /**
+   * @param {number} dt     seconds since the last drawn frame
+   * @param {Function} step one call of the script or the physics
+   */
+  advance(dt, step) {
+    let n = dt * 60;
+    // Whole steps to within the jitter of the timer are whole steps.
+    if (Math.round(n) >= 1 && Math.abs(n - Math.round(n)) < 0.1) n = Math.round(n);
+    const k = (this._clock ??= { lead: 0, prev: this._pose(), cur: this._pose(), shown: null });
+    // Put the last whole pose back, along with anything that moved the camera
+    // since: a flip, a preset, the tail of a drag.
+    if (k.shown) {
+      const now = this._pose();
+      for (let i = 0; i < 7; i++) { const d = now[i] - k.shown[i]; k.prev[i] += d; k.cur[i] += d; }
+      this._pose(k.cur);
+      k.shown = null;
+    }
+    k.lead -= n;
+    while (k.lead < -1e-6) {
+      k.prev = this._pose();
+      step();
+      k.lead++;
+    }
+    if (k.lead > 1e-6) {
+      k.cur = this._pose();
+      k.shown = k.cur.map((v, i) => v + (k.prev[i] - v) * k.lead);
+      this._pose(k.shown);
+    } else k.lead = 0;
+  }
+
+  /** Nothing drives the camera: the next driver starts from where it stands. */
+  rest() { this._clock = null; }
+
+  /** Position, target and field of view as seven numbers, read or written. */
+  _pose(p) {
+    const c = this.camera, t = this.orbit.target;
+    if (!p) return [c.position.x, c.position.y, c.position.z, t.x, t.y, t.z, c.fov];
+    c.position.set(p[0], p[1], p[2]);
+    t.set(p[3], p[4], p[5]);
+    if (c.fov !== p[6]) { c.fov = p[6]; c.updateProjectionMatrix(); }
   }
 
   /**

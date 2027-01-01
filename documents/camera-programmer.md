@@ -64,7 +64,7 @@ Bound to the sliders in the **PARAMS** pane:
 | `p.height` | 3.2 | — | Vertical position |
 | `p.gravity` | 0.0004 | — | Vertical force scale |
 | `p.bassReact` | 1.0 | — | How much bass modulates speed |
-| `p.damping` | 0.996 | — | Velocity decay per frame |
+| `p.damping` | 0.996 | — | Velocity decay per step, 60 a second |
 | `p.fov` | 45 | — | Resting FOV |
 | `p.roll` | 0 | — | Resting roll |
 
@@ -133,6 +133,7 @@ This is how you compose a multi-part "shot list" — different camera language f
 
 - **Start with `lerp`** for smooth transitions: `ctx.fov = lerp(ctx.fov, target, 0.1)` is much more cinematic than direct assignment.
 - **Use `state` for velocities**, not derivatives. Computing `vel = (newPos - oldPos)` per frame creates jitter; integrating `vel += accel * dt` and `pos += vel` is stable.
+- **The script runs 60 times a second on every screen**, so `state.phase += 0.01` moves at the same speed on a phone and on a 144 Hz monitor. In-between frames are filled in for you.
 - **Don't write `Math.random()` per frame** — it produces visible noise. Sample once into `state` and reuse.
 - **Timing in real seconds:** `time` is the animation clock (0.48 per second, held by STOP MOTION). For a schedule in seconds read the wall clock — `performance.now() / 1000` — and keep the start in `state`, the way **🔄 Top Flip** does.
 - **Beats are short impulses.** `beat * 0.05` gives a frame-long nudge; for smoother reactions use `state.kick = state.kick * 0.85 + beat * 0.5`.

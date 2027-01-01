@@ -609,13 +609,9 @@ function animate() {
   //   • The 1e-4 floor is load-bearing: performance.now() is coarsened by
   //     browsers, dt = 0 is reachable and would mute the tick counter in
   //     math-collections.js.
-  // Known gap, left deliberately: camera.updatePhysics and
-  // render.updateSolarSystem still advance per call, so they keep the old
-  // frame-rate dependence. Fixing only `time` also SPLITS one pair: the
-  // cosmos camera's sin(time·k) wobble now runs in real time next to an
-  // orbit angle and damper that stay per-call — before this fix the two
-  // were consistently wrong together at every refresh rate. See
-  // MATHEMATICAL_ACCURACY.md, "The clock".
+  // The camera keeps the same time: camera.advance() below runs its scripts and
+  // physics 60 times a second whatever the screen does. render.updateSolarSystem
+  // still advances per call. See MATHEMATICAL_ACCURACY.md, "The clock".
   //
   // FIX(#8) still holds: the visual clock stops under freeze, the audio clock
   // does not. `lastFrameT` updates unconditionally so STOP MOTION stays an
@@ -693,14 +689,14 @@ function animate() {
   // the same predicate, and the two must not disagree about whether it runs.
   if (camera.isScriptDriving()) {
     camera.setElapsedForKeyframe(audio.getElapsedFraction());
-    camera.runScript(time, audio.bass, audio.mid, audio.treble, audio.beatInt);
+    camera.advance(dt, () => camera.runScript(time, audio.bass, audio.mid, audio.treble, audio.beatInt));
   } else if (camera.autoRot && !camera.userInt && !camera.tweenHold) {
     // tweenHold: a preset or clip step is tweening the camera right now, and
     // physics writing position on the same frame would make the tween
     // invisible. It used to be expressed by switching autoRot off, which is
     // the user's own setting — see the flag's note in camera.js.
-    camera.updatePhysics(time, audio.bass, audio.mid, audio.treble, audio.beatInt);
-  }
+    camera.advance(dt, () => camera.updatePhysics(time, audio.bass, audio.mid, audio.treble, audio.beatInt));
+  } else camera.rest();
 
   render.orbit.update();
   // FIX(#13, r2): the camera programmer's roll goes on HERE — after the frame's

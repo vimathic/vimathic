@@ -124,7 +124,7 @@ function makeAnimate(animateSrc, dev) {
       estimatedBpm: 0,
       autoRot: true, userInt: false, tweenHold: false,
       isScriptDriving: () => false,
-      updatePhysics: () => {}, updatePlayhead: () => {}, applyRoll: () => {},
+      advance: () => {}, rest: () => {}, updatePhysics: () => {}, updatePlayhead: () => {}, applyRoll: () => {},
       setElapsedForKeyframe: () => {}, runScript: () => {},
     },
     DOM: { fps: {}, camEditorOverlay: { classList: { contains: () => false } } },
