@@ -287,6 +287,15 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Fixed
 
+- **Names in the preset list can be read.** The ✕ of each row was as wide as the
+  panel and left the name one letter of space; the same in the MIDI table.
+- **Windows fit a phone.** VIDEO OUTPUT and AUDIO SOURCE were taller than a small
+  screen, and their headers, with the only ✕, stood above its edge. The list of
+  keys no longer flashes over the panel where there is no keyboard.
+- **Eight formulas no longer jump.** Solutions that run out (the heat equation, a
+  soliton, a damped oscillator and others) start again every 12-60 s, and did it
+  in one frame. Now the surface crosses over, as between two formulas.
+- Vite updated past the advisories on its development server.
 - **The tempo is the track's.** It was the mean distance between bass hits, and a
   bass line hits between the beats too: the built-in track, a steady 122, read
   190-290. Now it is the period the whole spectrum repeats with. The clip player's

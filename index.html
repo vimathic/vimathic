@@ -969,6 +969,13 @@
 #output-overlay.open,
 #film-overlay.open,
 #cam-editor-overlay.open { visibility:visible; transition:opacity .25s, visibility 0s 0s; }
+
+/* No window is taller than the screen. Two of them had no limit, and on a phone
+   their headers, with the only ✕, stood above the top edge. Percent of the overlay
+   and not vh: on an iPhone 100vh is measured with the address bar away. */
+#about-box, #shader-editor-box, #audio-src-box, #output-box, #film-box, #cam-editor-box { max-height:96%; }
+#audio-src-box, #output-box { overflow-y:auto; overscroll-behavior:contain; }
+#as-header, #out-header, #film-head { position:sticky; top:0; z-index:2; background:rgb(4,4,22); }
   </style>
 </head>
 <body>

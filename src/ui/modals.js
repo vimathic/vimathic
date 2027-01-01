@@ -1131,7 +1131,7 @@ function bindMIDI(ui) {
         'border:1px solid ' + (m === 'absolute' ? 'rgba(255,200,0,.4)' : 'rgba(0,255,200,.4)') + ';' +
         'color:' + (m === 'absolute' ? '#fc0' : '#0fc') + ';' +
         'border-radius:4px;padding:3px 5px;cursor:pointer;font-size:8px;font-family:var(--mono);' +
-        'flex-shrink:0;box-sizing:border-box;letter-spacing:.5px;min-width:32px;text-align:center;';
+        'flex-shrink:0;width:auto;margin:0;box-sizing:border-box;letter-spacing:.5px;min-width:32px;text-align:center;';
     };
     _paintMode(mode);
     modeBtn.addEventListener('click', () => {
@@ -1144,11 +1144,11 @@ function bindMIDI(ui) {
     const reLearnBtn = document.createElement('button');
     reLearnBtn.textContent = '⊙'; reLearnBtn.title = 'Re-learn CC for this param';
     reLearnBtn.style.cssText = 'background:none;border:1px solid rgba(255,58,122,.2);color:#f3a;' +
-      'border-radius:4px;padding:3px 6px;cursor:pointer;font-size:11px;flex-shrink:0;box-sizing:border-box';
+      'border-radius:4px;padding:3px 6px;cursor:pointer;font-size:11px;flex-shrink:0;width:auto;margin:0;box-sizing:border-box';
     reLearnBtn.addEventListener('click', () => _startLearn(paramId));
     const delBtn = document.createElement('button');
     delBtn.textContent = '✕';
-    delBtn.style.cssText = 'background:none;border:none;color:#f44;cursor:pointer;font-size:12px;padding:2px 5px;flex-shrink:0;box-sizing:border-box';
+    delBtn.style.cssText = 'background:none;border:none;color:#f44;cursor:pointer;font-size:12px;padding:4px 7px;flex-shrink:0;width:auto;margin:0;box-sizing:border-box';
     delBtn.addEventListener('click', () => { midi.setMapping(cc, 'none'); _renderMappings(); });
     row.append(ccLabel, sel, modeBtn, reLearnBtn, delBtn);
     return row;

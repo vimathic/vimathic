@@ -1523,7 +1523,7 @@ export const PresetMixin = {
       // Load button
       const loadBtn = document.createElement('button');
       loadBtn.className = 'preset-load-btn';
-      loadBtn.style.cssText = 'flex:1;text-align:left;background:rgba(0,255,200,.06);' +
+      loadBtn.style.cssText = 'flex:1;margin:0;text-align:left;background:rgba(0,255,200,.06);' +
         'border:1px solid rgba(0,255,200,.2);border-radius:4px;color:#0fc;font-size:10px;' +
         'font-family:var(--mono);padding:4px 6px;cursor:pointer;overflow:hidden;' +
         'white-space:nowrap;text-overflow:ellipsis;min-width:0';
@@ -1557,8 +1557,10 @@ export const PresetMixin = {
 
       // Delete button — compact (×8px, no padding around the cross)
       const delBtn = document.createElement('button');
+      // width:auto — every button is 100% wide unless it says otherwise, and this one
+      // took the whole row: the name beside it was left one letter of space.
       delBtn.style.cssText = 'background:none;border:none;color:#777;cursor:pointer;' +
-        'font-size:10px;line-height:1;padding:2px 3px;flex-shrink:0;opacity:0.6;' +
+        'width:auto;margin:0;font-size:11px;line-height:1;padding:7px 8px;flex-shrink:0;opacity:0.6;' +
         'transition:opacity .15s,color .15s';
       delBtn.title = 'Delete';
       delBtn.textContent = '✕';

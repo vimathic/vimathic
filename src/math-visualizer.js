@@ -644,34 +644,13 @@ export class MathVisualizer {
     // the next blend from something the user is no longer looking at:
     // _restorePristineToMesh() (setMode, setVolumeFormula, setVolumeFn,
     // deactivate all go through it) and onShapeChange() both null it.
-    if (this.active && this._gridSize) {
-      const pos   = bodyOf(this.render).geometry.attributes.position;
-      const count = pos.count;
-      // FIX(#5c): size the snapshot as gridSize² — what _tickSurface asks for
-      // and generateSurfaceFromFormula returns — not pos.count. On every shape
-      // whose vertex count is not a perfect square (torus, torusknot, cone,
-      // cylinder, box, icosahedron, star) the lengths disagreed,
-      // _applyHFWithBlend gave up, and formula transitions never animated.
-      const gs    = this._latticeFor(count);
-      const hfLen = gs * gs;
-      if (!this._prevHF || this._prevHF.length !== hfLen) {
-        this._prevHF   = new Float32Array(hfLen);
-        this._blendBuf = new Float32Array(hfLen);
-      }
-      // FIX(r10): the "from" state is the last field APPLIED, not the mesh's
-      // Y read index-wise. applyHeightField now samples the field at each
-      // vertex's own (x,z), so mesh Y is vertex space and hf is grid space;
-      // on the plane the two are the same array, which is why the old read
-      // worked there, but on the other nineteen shapes it would start every
-      // formula transition from a permutation of the outgoing field. With no
-      // field applied yet, blend up from flat — the state the shape is in.
-      if (this._lastHF && this._lastHF.length === hfLen) this._prevHF.set(this._lastHF);
-      else this._prevHF.fill(0);
-      this._blendActive = true;
-      this._blendStart  = performance.now();
-    }
+    if (this.active && this._gridSize) this._blendFromShown();
 
     this._formulaFn  = f.f;
+    this._replay     = f.replay ?? 0;
+    this._lap        = null;
+    this._sfFrom     = null;
+    this._sfShown    = null;
     this._collId     = collectionId;
     this._formulaKey = formulaKey;
     this.active      = true;
@@ -687,6 +666,46 @@ export class MathVisualizer {
 
     this.render.U.uMathMode.value = 1;
     this._syncColourSource();
+  }
+
+  /** Start a transition from the field the mesh is carrying now. */
+  _blendFromShown() {
+    const pos   = bodyOf(this.render).geometry.attributes.position;
+    const count = pos.count;
+    // FIX(#5c): size the snapshot as gridSize² — what _tickSurface asks for
+    // and generateSurfaceFromFormula returns — not pos.count. On every shape
+    // whose vertex count is not a perfect square (torus, torusknot, cone,
+    // cylinder, box, icosahedron, star) the lengths disagreed,
+    // _applyHFWithBlend gave up, and formula transitions never animated.
+    const gs    = this._latticeFor(count);
+    const hfLen = gs * gs;
+    if (!this._prevHF || this._prevHF.length !== hfLen) {
+      this._prevHF   = new Float32Array(hfLen);
+      this._blendBuf = new Float32Array(hfLen);
+    }
+    // FIX(r10): the "from" state is the last field APPLIED, not the mesh's
+    // Y read index-wise. applyHeightField now samples the field at each
+    // vertex's own (x,z), so mesh Y is vertex space and hf is grid space;
+    // on the plane the two are the same array, which is why the old read
+    // worked there, but on the other nineteen shapes it would start every
+    // formula transition from a permutation of the outgoing field. With no
+    // field applied yet, blend up from flat — the state the shape is in.
+    if (this._lastHF && this._lastHF.length === hfLen) this._prevHF.set(this._lastHF);
+    else this._prevHF.fill(0);
+    this._blendActive = true;
+    this._blendStart  = performance.now();
+  }
+
+  /**
+   * Whether the formula has just gone back to its beginning (see replayTime): eight
+   * entries are solutions that run out, and play again every so often. Without this
+   * the surface jumped there in a single frame.
+   */
+  _passedSeam(t) {
+    if (!this._replay) return false;
+    const lap = Math.floor(t / this._replay), was = this._lap;
+    this._lap = lap;
+    return was !== null && was !== undefined && lap !== was;
   }
 
   /**
@@ -1112,6 +1131,10 @@ export class MathVisualizer {
 
     const audioParams = this._formulaParams();
     const t = this._formulaClock(time + this.audio.beatInt * 0.3);
+    if (this._passedSeam(t) && this._sfShown) {
+      this._sfFrom  = Float32Array.from(this._sfShown);
+      this._sfStart = performance.now();
+    }
 
     // A points proxy with a body of its own needs a second field, which the
     // channel does not carry. No such proxy ships; it is served here, as before.
@@ -1150,6 +1173,13 @@ export class MathVisualizer {
   }
 
   _applyCollapse(sf) {
+    if (this._replay) {
+      const from = this._sfFrom, k = from ? (performance.now() - this._sfStart) / this._blendDuration : 1;
+      if (k >= 1 || from.length !== sf.length) this._sfFrom = null;
+      else { const e = easeInOutCubic(k); sf = sf.map((v, i) => from[i] + (v - from[i]) * e); }
+      if (this._sfShown?.length !== sf.length) this._sfShown = new Float32Array(sf.length);
+      this._sfShown.set(sf);
+    }
     applyCollapseField(
       bodyOf(this.render).geometry, sf,
       this._basePositions, this._baseNormals, this._collapseNow(), this._bandLayer(), this._liveNormals()
@@ -1261,6 +1291,7 @@ export class MathVisualizer {
     // constructor records why the LOW end of Detail matters as much as the high.
     const audioParams = this._formulaParams();
     const t = this._formulaClock(time + beatInt * 0.3);
+    if (this._passedSeam(t)) this._blendFromShown();
 
     const asked = this._askWorker({ mode: 'surface', time: t, gridSize: this._gridSize, extent: 3.5, audioParams });
     if (asked === 'done') return;

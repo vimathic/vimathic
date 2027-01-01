@@ -1729,7 +1729,8 @@ export function bindControls(ui) {
   // the house rule — this was the one lookup of #hotkey-hint by hand.
   const _hintFlash = [];
   ui.cancelHintFlash = () => { _hintFlash.forEach(clearTimeout); _hintFlash.length = 0; };
-  _hintFlash.push(setTimeout(() => {
+  // Keys, for whoever has them: on a phone this covered half the panel.
+  if (!globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches) _hintFlash.push(setTimeout(() => {
     DOM.hotkeyHint.classList.add('visible');
     _hintFlash.push(setTimeout(() => DOM.hotkeyHint.classList.remove('visible'), 3000));
   }, 1000));

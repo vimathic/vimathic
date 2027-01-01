@@ -189,6 +189,10 @@ const ouPath = (theta, steps) => {
  * magnitude of the entry's own t = 0 peak. The cost is one seam per cycle,
  * paid against a surface that was otherwise a flat plate; t = 0 is left
  * bit-identical, so every baseline assertion in the suite is unmoved.
+ *
+ * The seam itself is the picture's business, not the formula's: an entry that
+ * replays says so in its `replay` field, and MathVisualizer crosses from the last
+ * field of one cycle to the first of the next as it does between two formulas.
  */
 const replayTime = (t, period) => { const p = t % period; return p < 0 ? p + period : p; };
 
@@ -2853,6 +2857,7 @@ const COMPLEX_NUMBERS = {
       })(perTick((t, n) => [Math.cos, Math.sin].map(f => Float64Array.from({length: n}, (_, k) => f(TAU*k/n+t*0.2)*0.6)))),
     },
     complexHeat: {
+      replay: 24,
       name: 'Heat Kernel in ℂ',
       formula: 'K(z,τ) = 1/(4πτ)·e^{−|z|²/4τ}, τ = 0.3+0.05·(t mod 24), replayed every 24 units of t ≈ 50 s at 60 fps',
       f(x, z, t, {amp=1, freq=1}) {
@@ -3024,6 +3029,7 @@ const FOURIER_SERIES = {
       }, (v, z, amp) => v*(4/Math.PI) * amp * 0.3 * Math.exp(-z*z*0.25)),
     },
     heat2D: {
+      replay: 30,
       name: 'Fourier Heat Equation',
       formula: 'u = Σ_{n≤N} bₙsin(nπ(freq·x+½))e^{−n²π²τ}·e^{−0.25z²}, bₙ = 4/(nπ) n odd, N = 8…10, τ = 0.01+0.005·(t mod 30)',
       f: alongX('tfc', (x, t, freq, comp) => {
@@ -3235,6 +3241,7 @@ const DIFFERENTIAL_EQUATIONS = {
       }
     },
     dampedOscillator: {
+      replay: 6,
       name: 'Damped Harmonic Oscillator',
       formula: 'ẍ + 2γẋ + ω₀²x = 0',
       f(x, z, t, {amp=1, freq=1, comp=1}) {
@@ -3289,6 +3296,7 @@ const DIFFERENTIAL_EQUATIONS = {
       }
     },
     heatEquation: {
+      replay: 20,
       name: 'Heat Equation (1D)',
       formula: '∂u/∂t = α ∂²u/∂x²',
       f: alongX('tfc', (x, t, freq, comp) => {
@@ -3414,6 +3422,7 @@ const DIFFERENTIAL_EQUATIONS = {
       }
     },
     fishersEquation: {
+      replay: 24,
       name: "Fisher's Equation (wave front)",
       formula: '∂u/∂t = D∂²u/∂x² + ru(1 − u/K); front u = K(1+e^{kξ})⁻², k = √(r/6D), c = 5√(rD/6)',
       f(x, z, t, {amp=1, freq=1, comp=1}) {
@@ -4857,6 +4866,7 @@ const QUANTUM_MECHANICS = {
       }
     },
     wavePacket: {
+      replay: 16,
       name: 'Gaussian Wave Packet',
       formula: 'ψ(ξ,τ)=e^{−(ξ−vτ)²/4σ²}e^{i(kξ−ωτ)}; drawn: [Re ψ]²·e^{−0.25z²}, ξ = freq·x, τ = t mod 16',
       f(x, z, t, {amp=1, freq=1, comp=1}) {
@@ -4969,6 +4979,7 @@ const QUANTUM_MECHANICS = {
       }
     },
     schrodingerSoliton: {
+      replay: 24,
       name: 'NLS Soliton',
       // FIX(r8): three names for one surface — the kernel returns A²sech²,
       // which is |ψ|²; this caption called it |ψ| = A·sech, and the accuracy
@@ -5042,6 +5053,7 @@ const QUANTUM_MECHANICS = {
       }
     },
     feynmanPath: {
+      replay: 24,
       name: 'Feynman Path Integral (free particle)',
       formula: 'K(x,t) = (m/2πiħt)^½ e^{imx²/2ħt}; drawn: Re K·e^{−0.25z²}, t → T = 0.5+0.05·(t mod 24)',
       // FIX(#5-family): the eighth entry that read the session clock as the age
