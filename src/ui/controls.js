@@ -6,7 +6,7 @@
 //
 // Called once from UIController.bindAll().
 
-import { SOUND_DEFAULTS } from '../sound-shape.js';
+import { SOUND_DEFAULTS } from '../sound-settings.js';
 import { DOM, elementOwnsKey } from '../dom.js';
 import { bindParamSliders, resetParamsToDefault, PARAMS, applyParam,
          NIGHT_SCHEME_FIRST, NIGHT_SCHEMES, ALL_SCHEMES, dragRange } from '../params.js';
@@ -1274,6 +1274,13 @@ export function bindControls(ui) {
     'h': 'k2',
     'j': 'k3',
   };
+  // The same hand under CYMATICS, where the letters above move nothing on
+  // screen. Neighbours keep their sense: V is still how big, C how it is wound.
+  const _sndParams = {
+    'c': 'sndDelay', 's': 'sndTrail', 'v': 'sndSize', 'x': 'sndWidth',
+    'b': 'sndSpin', 'n': 'sndLight', 'a': 'bloom',
+  };
+  const _dragParam = letter => (ui.soundShape?.on ? _sndParams : _fsParams)[letter];
   /**
    * The drag keys being held, oldest first: physical key → the map letter it
    * went down as.
@@ -1323,8 +1330,7 @@ export function bindControls(ui) {
    * this rule J does not reach it there; MIDI, presets and RESET ALL do.
    */
   const _keyReaches = id => {
-    // Under CYMATICS only the bloom is on the panel; the rest move a formula.
-    if (ui.soundShape?.on) return id === 'bloom';
+    if (ui.soundShape?.on) return true;   // _sndParams names only what is shown
     const bank = _SLOT_BANK[id];
     return !bank || _slotBanks()[bank];
   };
@@ -1347,7 +1353,7 @@ export function bindControls(ui) {
   const _dragTarget = () => {
     const letters = [..._held.values()];
     for (let i = letters.length - 1; i >= 0; i--) {
-      const id = _fsParams[letters[i]];
+      const id = _dragParam(letters[i]);
       if (id && _keyReaches(id)) return id;
     }
     return null;
@@ -1387,8 +1393,8 @@ export function bindControls(ui) {
     // suggestion is accepted, and `undefined.toLowerCase()` threw (FIX(review
     // K7)).
     const key = (e.key ?? '').toLowerCase();
-    const id  = _fsParams[key];
-    if (!id) return;
+    if (!_fsParams[key]) return;
+    const id  = _dragParam(key);
     // Held from here, moved to the newest end of the set, whether or not its
     // bank is on the panel: a held key that does not reach its param is passed
     // over at every delta (_dragTarget), so the key held before it keeps the
@@ -1397,7 +1403,7 @@ export function bindControls(ui) {
     const slot = e.code || key;
     _held.delete(slot);
     _held.set(slot, key);
-    if (_keyReaches(id)) e.preventDefault();
+    if (id && _keyReaches(id)) e.preventDefault();
   });
   document.addEventListener('keyup', e => {
     // macOS delivers no keyup for a letter released while Cmd is down, so a

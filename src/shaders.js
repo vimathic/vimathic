@@ -1425,6 +1425,9 @@ vec3 studioEnv(vec3 dir){
   return base;
 }`;
 
+/** The studio the materials reflect, for programs outside this file. */
+export const STUDIO_GLSL = _STUDIO_ENV;
+
 // FIX(r6): the last line of defence before the composer. Nothing non-finite may
 // leave a fragment shader in this app, because UnrealBloomPass will carry it
 // down five half-float mips and hand back a screen-scale black rectangle — one

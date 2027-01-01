@@ -372,6 +372,9 @@ const PLAIN_DROPDOWNS = {
   'surface-material-sel': 'Surface Material',
   'particle-style-sel':   'Particle Style',
   'wire-style-sel':       'Wire Style',
+  'snd-fx':               'Line Style',
+  'snd-material':         'Tube Material',
+  'snd-colour':           'Colour Shows',
   'clip-bars':            'Bars',
   'clip-cam-mode':        'Camera',
 };

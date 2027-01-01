@@ -7,7 +7,7 @@ description: Map any hardware MIDI controller to any VIMATHIC parameter using on
 
 # MIDI Setup
 
-VIMATHIC reads MIDI Control Change (CC) messages from any USB or Bluetooth MIDI controller. You can map any CC to any tweakable parameter — color scheme, amplitude, wave intensity, spectrum rings, bloom, bass/treble sensitivity, auto-rotate speed. Mappings are saved to your browser's `localStorage` and survive page reloads.
+VIMATHIC reads MIDI Control Change (CC) messages from any USB or Bluetooth MIDI controller. You can map any CC to any tweakable parameter — color scheme, amplitude, wave intensity, spectrum rings, bloom, bass/treble sensitivity, auto-rotate speed, and the six sliders of [Cymatics](./cymatics.md). Mappings are saved to your browser's `localStorage` and survive page reloads.
 
 ## Browser requirements
 

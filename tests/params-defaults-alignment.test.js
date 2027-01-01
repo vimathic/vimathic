@@ -205,6 +205,8 @@ function makeCtx() {
       formulaPhase: 0,
       bloomPass: { strength: 0 },
       setColorSchemeAnimated: i => schemes.push(i),
+      // CYMATICS: the real settings object needs no renderer until it is on.
+      soundShape: { settings: {}, set(p) { Object.assign(this.settings, p); } },
     },
     camera: { cpParams: { rotSpeed: 0 }, cb: {} },
   };
@@ -255,7 +257,9 @@ describe('each set() reaches every engine field the registry says it owns', () =
                     // than in a uniform — they reach no shader — so the same
                     // round-trip checks that get and set name the same field
                     // and not each other's.
-                    detail: 0.2, phase: 0.8 };
+                    detail: 0.2, phase: 0.8,
+                    // CYMATICS keeps its six in one settings object.
+                    sndDelay: 1.5, sndTrail: 0.5, sndSize: 1.25, sndWidth: 2, sndSpin: 0.75, sndLight: 0.5 };
     for (const [id, p] of Object.entries(PARAMS)) {
       const ctx = makeCtx();
       assert.ok(id in probe, `PARAMS.${id} has no probe value — add one`);

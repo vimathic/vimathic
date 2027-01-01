@@ -7,7 +7,7 @@
 
 // sound-shape-ui.js — the Formulas / Cymatics switch and its settings.
 
-import { SOUND_DEFAULTS, SOUND_RANGES } from '../sound-shape.js';
+import { SOUND_DEFAULTS, SOUND_LOOKS, SOUND_RANGES, randomLook } from '../sound-settings.js';
 
 const $ = id => document.getElementById(id);
 
@@ -36,13 +36,18 @@ export function bindSoundShapeUI(ui, sound) {
     $('engine-name').textContent = S.on ? 'Cymatics' : 'Formulas';
     const lit = {
       'snd-low': S.low, 'snd-mid': S.mid, 'snd-high': S.high, 'snd-mix': S.mix,
-      'snd-line': S.style === 'line', 'snd-dots': S.style === 'dots',
+      'snd-stereo': S.stereo,
+      'snd-line': S.style === 'line', 'snd-tube': S.style === 'tube', 'snd-dots': S.style === 'dots',
       'snd-nested': S.layout === 'nested', 'snd-row': S.layout === 'row',
     };
     for (const [id, on] of Object.entries(lit)) {
       $(id).classList.toggle('active', on);
       $(id).setAttribute('aria-pressed', String(on));
     }
+    for (const k of ['fx', 'material', 'colour']) $(`snd-${k}`).value = S[k];
+    // As in VISUAL STYLE: each way of drawing shows the choice it has.
+    $('snd-fx-wrap').style.display = S.style === 'line' ? '' : 'none';
+    $('snd-material-wrap').style.display = S.style === 'tube' ? '' : 'none';
     for (const k of Object.keys(SOUND_RANGES)) {
       $(`snd-${k}`).value = S[k];
       $(`snd-${k}-v`).textContent = S[k].toFixed(2);
@@ -53,7 +58,6 @@ export function bindSoundShapeUI(ui, sound) {
   ui.setSoundShape = patch => {
     const was = sound.on;
     sound.set(patch);
-    paint();
     if (sound.on && !was && !ui.audio.isPlaying) ui._showToast?.('∿ Press PLAY: the sound draws the figure');
   };
 
@@ -74,7 +78,25 @@ export function bindSoundShapeUI(ui, sound) {
       if (next.low || next.mid || next.high || next.mix) ui.setSoundShape({ [k]: next[k] });
     });
   }
-  for (const v of ['line', 'dots']) $(`snd-${v}`).addEventListener('click', () => ui.setSoundShape({ style: v }));
+  // MIDI and the drag keys write settings a hundred times a second; the panel
+  // needs the last one of each frame.
+  let queued = 0;
+  sound.onChange = () => {
+    if (!queued) queued = requestAnimationFrame(() => { queued = 0; paint(); });
+  };
+  /** D: the next ready look. R: a random one. */
+  let look = 0;
+  ui.nextSoundLook = () => {
+    look = (look + 1) % SOUND_LOOKS.length;
+    const { name, ...patch } = SOUND_LOOKS[look];
+    ui.setSoundShape(patch);
+    ui._showToast?.(`∿ ${name}`);
+  };
+  ui.randomSoundLook = () => ui.setSoundShape(randomLook());
+
+  for (const v of ['line', 'tube', 'dots']) $(`snd-${v}`).addEventListener('click', () => ui.setSoundShape({ style: v }));
+  for (const k of ['fx', 'material', 'colour']) $(`snd-${k}`).addEventListener('change', e => ui.setSoundShape({ [k]: e.target.value }));
+  $('snd-stereo').addEventListener('click', () => ui.setSoundShape({ stereo: !sound.settings.stereo }));
   for (const v of ['nested', 'row']) $(`snd-${v}`).addEventListener('click', () => ui.setSoundShape({ layout: v }));
   for (const k of Object.keys(SOUND_RANGES)) {
     $(`snd-${k}`).addEventListener('input', e => ui.setSoundShape({ [k]: +e.target.value }));

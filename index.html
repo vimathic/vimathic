@@ -960,7 +960,7 @@
   F random formula · D next shape · T material · R random all<br>
   Q random color · E next color<br>
   W flip camera · G grid · I this hint · P glitch<br>
-  M formula / cymatics<br>
+  M formulas / cymatics · in cymatics: D next look · R random look<br>
   <span style="color:#445">Hold + drag (mouse / touchpad / wheel):<br>
   amp V · wave C · bloom A · bass L/X · treble K/Z · rings S<br>
   formula detail B · phase N · shader knobs Y U H J</span>
@@ -1143,10 +1143,40 @@
         <button id="snd-mix"  class="mbtn" title="The whole mix, unfiltered">FULL MIX</button>
       </div>
       <div class="mode-btns">
-        <button id="snd-line" class="mbtn">∿ LINE</button>
-        <button id="snd-dots" class="mbtn">◌ DOTS</button>
+        <button id="snd-line" class="mbtn" title="A line of light">∿ LINE</button>
+        <button id="snd-tube" class="mbtn" title="A solid wire with a surface material; the highs become beads">◍ TUBE</button>
+        <button id="snd-dots" class="mbtn" title="Every point of the sound on its own">◌ DOTS</button>
+      </div>
+      <div class="cg" id="snd-fx-wrap"><label>Line Style</label>
+        <select id="snd-fx">
+          <option value="classic" selected>Classic (clean line)</option>
+          <option value="scope">Oscilloscope (bright where slow)</option>
+          <option value="neon">Neon (core and halo)</option>
+          <option value="pen">Light pen (thick where slow)</option>
+          <option value="depth">Depth fade</option>
+          <option value="scan">Scan (light from past to now)</option>
+          <option value="aurora">Aurora (flowing palette)</option>
+          <option value="trails">Trails (light painting)</option>
+        </select></div>
+      <div class="cg" id="snd-material-wrap" style="display:none"><label>Tube Material</label>
+        <select id="snd-material">
+          <option value="metal" selected>Metal</option>
+          <option value="matte">Matte (flat)</option>
+          <option value="glossy">Glossy (lacquer)</option>
+          <option value="mirror">Mirror</option>
+          <option value="velvet">Velvet</option>
+          <option value="glass">Glass</option>
+        </select></div>
+      <div class="cg"><label title="Which property of the sound the palette shows">Colour Shows</label>
+        <select id="snd-colour">
+          <option value="time" selected>Time (then to now)</option>
+          <option value="loud">Loudness (quiet to loud)</option>
+          <option value="motion">Motion (slow to fast)</option>
+        </select></div>
+      <div class="mode-btns">
         <button id="snd-nested" class="mbtn" title="One figure inside another">◎ NESTED</button>
         <button id="snd-row" class="mbtn" title="Figures side by side">∘∘∘ ROW</button>
+        <button id="snd-stereo" class="mbtn" title="Left and right each draw their own figure. Mono: the two coincide">L/R STEREO</button>
       </div>
       <div class="cg"><label title="1.00 is measured from the sound: the delay at which a pure tone is round">Delay <span id="snd-delay-v" class="vd">1.00</span></label>
         <input type="range" id="snd-delay" min="0.2" max="3" step="0.05" value="1"></div>
@@ -1154,9 +1184,11 @@
         <input type="range" id="snd-trail" min="0.25" max="1.6" step="0.05" value="1"></div>
       <div class="cg"><label>Size <span id="snd-size-v" class="vd">1.00</span></label>
         <input type="range" id="snd-size" min="0.4" max="2" step="0.05" value="1"></div>
+      <div class="cg"><label>Thickness <span id="snd-width-v" class="vd">1.00</span></label>
+        <input type="range" id="snd-width" min="0.4" max="4" step="0.05" value="1"></div>
       <div class="cg"><label>Spin <span id="snd-spin-v" class="vd">0.30</span></label>
         <input type="range" id="snd-spin" min="0" max="1.5" step="0.05" value="0.3"></div>
-      <div class="cg"><label>Line Light <span id="snd-light-v" class="vd">1.00</span></label>
+      <div class="cg"><label>Light <span id="snd-light-v" class="vd">1.00</span></label>
         <input type="range" id="snd-light" min="0.2" max="2" step="0.05" value="1"></div>
       <button id="snd-reset" title="Cymatics settings only">RESET CYMATICS</button>
     </div>

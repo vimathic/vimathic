@@ -163,6 +163,7 @@ const ui = new UIController({
 ui.bindAll();
 
 const sound = new SoundShape(render, audio);
+render.soundShape = sound;   // where PARAMS reads it from
 bindSoundShapeUI(ui, sound);
 
 const clip = new ClipPlayer(ui);
@@ -367,13 +368,14 @@ window.addEventListener('keydown', e => {
   // `?? ''`: Chrome dispatches key events with no `key` when an autofill
   // suggestion is accepted; elementOwnsKey above already copes, this did not
   // (FIX(review K7)).
-  // F, D and T pick a formula, a shape and a material. Under CYMATICS none is
-  // drawn, and changing them unseen would surprise on the way back. R keeps the
-  // half that shows: the palette.
+  // F, D, T and R pick a formula, a shape, a material and all three. Under
+  // CYMATICS none is drawn, and changing them unseen would surprise on the way
+  // back. D and R do the same job for what is on screen: a look, not a figure.
   let key = (e.key ?? '').toLowerCase();
   if (sound.on) {
-    if (key === 'f' || key === 'd' || key === 't') return;
-    if (key === 'r') key = 'q';
+    if (key === 'f' || key === 't') return;
+    if (key === 'd') { ui.nextSoundLook(); return; }
+    if (key === 'r') { ui.randomSoundLook(); key = 'q'; }
   }
   switch (key) {
     case ' ':          e.preventDefault(); audio.togglePlay(); break;
@@ -519,6 +521,7 @@ window.addEventListener('beforeunload', () => {
 
 // ── Freeze-frame & grid toggle ────────────────────────────────────────────────
 let isFrozen = false;
+let frozenSound = false;   // the mode the held picture shows
 
 
 DOM.btnFreezeFrame.addEventListener('click', () => {
@@ -650,16 +653,21 @@ function animate() {
 
   // Freeze holds the last composed frame but skips the visual updates below.
   if (isFrozen) {
+    // A switch under STOP MOTION is a cut: nothing here advances a change-over.
+    if (sound.active && sound.on !== frozenSound) sound.snap();
+    frozenSound = sound.active;
     render.composer.render();
     return;
   }
+
+  frozenSound = sound.on;
 
   // Sync detected BPM to camera programmer context.
   camera.estimatedBpm = audio.estimatedBpm;
 
   // Math formula CPU geometry update (when active). Under CYMATICS no formula
   // is on screen, so none is computed.
-  if (sound.on) sound.update(dt, now);
+  if (sound.active) sound.update(dt, now);
   else mathViz.tick(time);
 
   // Push audio values to GPU uniforms (throttled, see UNIFORM_INTERVAL).
