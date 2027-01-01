@@ -384,7 +384,9 @@ window.addEventListener('keydown', e => {
   // back. D and R do the same job for what is on screen: a look, not a figure.
   let key = (e.key ?? '').toLowerCase();
   if (sound.on) {
-    if (key === 'f' || key === 't') return;
+    // On the plate: T for touch, F for fresh sand. A thread has neither.
+    if (key === 'f') { ui.freshSand(); return; }
+    if (key === 't') { ui.toggleTouch(); return; }
     if (key === 'd') { ui.nextSoundLook(); return; }
     if (key === 'r') { ui.randomSoundLook(); key = 'q'; }
   }

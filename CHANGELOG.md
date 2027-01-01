@@ -25,7 +25,9 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
   motion; stereo; ready looks on D, random ones on R; six sliders on MIDI and
   the drag keys. A second view is a **Chladni plate**: a simulated sheet of
   aluminium shaken by the strongest notes of the track, where the sand finds the
-  figure by itself. AUTO changes the looks. Saved in presets, clip steps and the autosave. See
+  figure by itself. It can be played by hand: **TOUCH** (T) holds the plate
+  still under up to four fingertips and lets the shaker be dragged off the
+  centre, **FRESH SAND** (F) sprinkles it again. AUTO changes the looks. Saved in presets, clip steps and the autosave. See
   `documents/cymatics.md`.
 - **🔄 Top Flip** — a Camera Programmer preset: the camera looks straight down
   at the centre and turns slowly about the axis; every 30 seconds it flips to

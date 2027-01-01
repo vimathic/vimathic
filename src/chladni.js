@@ -8,8 +8,10 @@
 // chladni.js — the physics of a Chladni plate. No drawing here, and no picture:
 // the nodal lines are nowhere in this file, they come out of it.
 //
-// The plate is a thin square of aluminium, free at its edges and shaken at its
-// centre, as on a lecture bench. Kirchhoff's plate equation has no formula for
+// The plate is a thin square of aluminium, free at its edges and shaken at one
+// point: the centre, as on a lecture bench, or wherever the shaker is moved to.
+// A fingertip can hold other points still, which is how Chladni chose between
+// the figures of one plate. Kirchhoff's plate equation has no formula for
 // that plate's modes (Ritz needed a numerical method for it in 1909), so they
 // are computed the way he did: minimise the bending energy over polynomials.
 // tests/chladni.test.js holds them to the published frequencies (Leissa, 1973).
@@ -20,7 +22,7 @@ export const PLATE = Object.freeze({ side: 0.30, thickness: 0.001, E: 69e9, rho:
 /** √(D/ρh), m²/s: how fast bending travels, all the material there is. */
 const BEND = PLATE.thickness * Math.sqrt(PLATE.E / (12 * PLATE.rho * (1 - PLATE.nu ** 2)));
 
-/** Even Legendre polynomials per axis, to degree 34: 15 half-waves and more. */
+/** Legendre polynomials of each parity per axis, to degree 35: 15 half-waves and more. */
 const DEG = 18;
 /** Modes above this are where the polynomials start to run out. */
 export const OMEGA_MAX = 2600;
@@ -53,59 +55,139 @@ function gauss(n) {
   return out;
 }
 
-/** Eigenvalues and vectors of a symmetric matrix (flat, n×n), cyclic Jacobi. */
-function eigenSymmetric(a, n) {
-  const v = new Float64Array(n * n);
-  for (let i = 0; i < n; i++) v[i * n + i] = 1;
-  for (let sweep = 0; sweep < 30; sweep++) {
-    let off = 0, diag = 0;
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const q = a[i * n + j] ** 2; if (i === j) diag += q; else off += q; }
-    if (off <= 1e-26 * diag) break;
-    for (let p = 0; p < n - 1; p++) for (let q = p + 1; q < n; q++) {
-      const apq = a[p * n + q];
-      if (Math.abs(apq) < 1e-300) continue;
-      const th = (a[q * n + q] - a[p * n + p]) / (2 * apq);
-      const t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
-      for (let k = 0; k < n; k++) { const x = a[k * n + p], y = a[k * n + q]; a[k * n + p] = c * x - s * y; a[k * n + q] = s * x + c * y; }
-      for (let k = 0; k < n; k++) { const x = a[p * n + k], y = a[q * n + k]; a[p * n + k] = c * x - s * y; a[q * n + k] = s * x + c * y; }
-      // v by rows: one eigenvector per row.
-      for (let k = 0; k < n; k++) { const x = v[p * n + k], y = v[q * n + k]; v[p * n + k] = c * x - s * y; v[q * n + k] = s * x + c * y; }
+/**
+ * Eigenvalues and vectors of a symmetric matrix (flat, n×n; overwritten):
+ * Householder's tridiagonal form, then QL with implicit shifts (EISPACK's tred2
+ * and tql2). Eigenvectors are the columns of `vectors`.
+ */
+function eigenSymmetric(V, n) {
+  const d = new Float64Array(n), e = new Float64Array(n);
+  for (let j = 0; j < n; j++) d[j] = V[(n - 1) * n + j];
+  for (let i = n - 1; i > 0; i--) {
+    let scale = 0, h = 0;
+    for (let k = 0; k < i; k++) scale += Math.abs(d[k]);
+    if (scale === 0) {
+      e[i] = d[i - 1];
+      for (let j = 0; j < i; j++) { d[j] = V[(i - 1) * n + j]; V[i * n + j] = 0; V[j * n + i] = 0; }
+    } else {
+      for (let k = 0; k < i; k++) { d[k] /= scale; h += d[k] * d[k]; }
+      let f = d[i - 1], g = f > 0 ? -Math.sqrt(h) : Math.sqrt(h);
+      e[i] = scale * g; h -= f * g; d[i - 1] = f - g;
+      for (let j = 0; j < i; j++) e[j] = 0;
+      for (let j = 0; j < i; j++) {
+        f = d[j]; V[j * n + i] = f; g = e[j] + V[j * n + j] * f;
+        for (let k = j + 1; k < i; k++) { g += V[k * n + j] * d[k]; e[k] += V[k * n + j] * f; }
+        e[j] = g;
+      }
+      f = 0;
+      for (let j = 0; j < i; j++) { e[j] /= h; f += e[j] * d[j]; }
+      const hh = f / (h + h);
+      for (let j = 0; j < i; j++) e[j] -= hh * d[j];
+      for (let j = 0; j < i; j++) {
+        f = d[j]; g = e[j];
+        for (let k = j; k < i; k++) V[k * n + j] -= f * e[k] + g * d[k];
+        d[j] = V[(i - 1) * n + j]; V[i * n + j] = 0;
+      }
     }
+    d[i] = h;
   }
-  return { values: Float64Array.from({ length: n }, (_, i) => a[i * n + i]), vectors: v };
+  for (let i = 0; i < n - 1; i++) {
+    V[(n - 1) * n + i] = V[i * n + i]; V[i * n + i] = 1;
+    const h = d[i + 1];
+    if (h !== 0) {
+      for (let k = 0; k <= i; k++) d[k] = V[k * n + i + 1] / h;
+      for (let j = 0; j <= i; j++) {
+        let g = 0;
+        for (let k = 0; k <= i; k++) g += V[k * n + i + 1] * V[k * n + j];
+        for (let k = 0; k <= i; k++) V[k * n + j] -= g * d[k];
+      }
+    }
+    for (let k = 0; k <= i; k++) V[k * n + i + 1] = 0;
+  }
+  for (let j = 0; j < n; j++) { d[j] = V[(n - 1) * n + j]; V[(n - 1) * n + j] = 0; }
+  V[n * n - 1] = 1;
+  for (let i = 1; i < n; i++) e[i - 1] = e[i];
+  e[n - 1] = 0;
+  let f = 0, big = 0;
+  for (let l = 0; l < n; l++) {
+    big = Math.max(big, Math.abs(d[l]) + Math.abs(e[l]));
+    let m = l;
+    while (m < n - 1 && Math.abs(e[m]) > 2.3e-16 * big) m++;
+    for (let iter = 0; m > l && iter < 60; iter++) {
+      let g = d[l], p = (d[l + 1] - g) / (2 * e[l]), r = Math.hypot(p, 1);
+      if (p < 0) r = -r;
+      d[l] = e[l] / (p + r); d[l + 1] = e[l] * (p + r);
+      const dl1 = d[l + 1], h = g - d[l];
+      for (let i = l + 2; i < n; i++) d[i] -= h;
+      f += h; p = d[m];
+      let c = 1, c2 = 1, c3 = 1, s = 0, s2 = 0;
+      const el1 = e[l + 1];
+      for (let i = m - 1; i >= l; i--) {
+        c3 = c2; c2 = c; s2 = s;
+        g = c * e[i]; const q = c * p;
+        r = Math.hypot(p, e[i]); e[i + 1] = s * r; s = e[i] / r; c = p / r;
+        p = c * d[i] - s * g; d[i + 1] = q + s * (c * g + s * d[i]);
+        for (let k = 0; k < n; k++) { const a = k * n + i, t = V[a + 1]; V[a + 1] = s * V[a] + c * t; V[a] = c * V[a] - s * t; }
+      }
+      p = -s * s2 * c3 * el1 * e[l] / dl1;
+      e[l] = s * p; d[l] = c * p;
+      if (Math.abs(e[l]) <= 2.3e-16 * big) break;
+    }
+    d[l] += f; e[l] = 0;
+  }
+  return { values: d, vectors: V };
 }
 
 /**
- * The modes a shaker at the centre can excite: even in x and in y, and the same
- * when x and y change places. Every other mode has a node at the centre.
- *
- * @returns {{omega: number[], coef: Float64Array[], pairs: number[][]}}
- *   omega is the usual dimensionless ω·a²·√(ρh/D). The first is 0: the plate
- *   moving up and down as a whole.
+ * The families of modes, by symmetry: odd or even in x and in y, and, where both
+ * are alike, unchanged or reversed when x and y change places. The first is all
+ * that a shaker at the centre can excite; the rest have a node there. The modes
+ * of OE stand for twice as many: turn the plate a quarter and there they are again.
  */
-export function plateModes(nu = PLATE.nu) {
-  const N = DEG, max = 2 * (N - 1), nodes = gauss(max + 2);
-  const mk = () => Array.from({ length: N }, () => new Float64Array(N));
-  const I = mk(), B = mk(), C = mk(), D = mk();   // ∫PP, ∫P″P″, ∫P″P, ∫P′P′
-  for (const [x, w] of nodes) {
-    const { p, d, s } = legendre(x, max);
+export const FAMILIES = Object.freeze([
+  { id: 'centre', ox: 0, oy: 0, swap: 1 },
+  { id: 'EE−', ox: 0, oy: 0, swap: -1 },
+  { id: 'OO+', ox: 1, oy: 1, swap: 1 },
+  { id: 'OO−', ox: 1, oy: 1, swap: -1 },
+  { id: 'OE', ox: 1, oy: 0, swap: 0 },
+]);
+
+const MAXDEG = 2 * DEG - 1;
+const scaled = (i, o) => Math.sqrt((4 * i + 2 * o + 1) / 2);   // P of degree 2i+o, to unit norm
+const tables = {};
+/** ∫P″P″, ∫P″P, ∫P′P′ over one parity; ∫PP is the identity. */
+function integrals(o) {
+  if (tables[o]) return tables[o];
+  const N = DEG, mk = () => Array.from({ length: N }, () => new Float64Array(N)), B = mk(), C = mk(), D = mk();
+  for (const [x, w] of gauss(MAXDEG + 2)) {
+    const { p, d, s } = legendre(x, MAXDEG);
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-      // Scaled to unit norm, which makes the mass matrix the identity.
-      const k = w * Math.sqrt((4 * i + 1) * (4 * j + 1)) / 2, a = 2 * i, b = 2 * j;
-      I[i][j] += k * p[a] * p[b]; B[i][j] += k * s[a] * s[b];
-      C[i][j] += k * s[a] * p[b]; D[i][j] += k * d[a] * d[b];
+      const k = w * scaled(i, o) * scaled(j, o), a = 2 * i + o, b = 2 * j + o;
+      B[i][j] += k * s[a] * s[b]; C[i][j] += k * s[a] * p[b]; D[i][j] += k * d[a] * d[b];
     }
   }
-  const pairs = [];
-  for (let i = 0; i < N; i++) for (let j = i; j < N; j++) pairs.push([i, j]);
+  return (tables[o] = { B, C, D });
+}
+
+/**
+ * The modes of one family.
+ *
+ * @returns {{omega: number[], coef: Float64Array[]}} omega is the usual
+ *   dimensionless ω·a²·√(ρh/D), 0 where the plate moves without bending; coef
+ *   the DEG×DEG weights of the polynomials, x by y.
+ */
+export function plateModes(nu = PLATE.nu, { ox, oy, swap } = FAMILIES[0]) {
+  const N = DEG, X = integrals(ox), Y = integrals(oy), pairs = [];
+  for (let i = 0; i < N; i++) for (let j = swap ? i + (swap < 0) : 0; j < N; j++) pairs.push([i, j]);
   const n = pairs.length, K = new Float64Array(n * n);
   // Bending energy between two products of polynomials.
-  const e = (i, j, k, l) => B[i][k] * I[j][l] + I[i][k] * B[j][l]
-    + nu * (C[i][k] * C[l][j] + C[k][i] * C[j][l]) + 2 * (1 - nu) * D[i][k] * D[j][l];
-  const norm = ([i, j]) => (i === j ? 0.5 : Math.SQRT1_2);
+  const e = (i, j, k, l) => (j === l ? X.B[i][k] : 0) + (i === k ? Y.B[j][l] : 0)
+    + nu * (X.C[i][k] * Y.C[l][j] + X.C[k][i] * Y.C[j][l]) + 2 * (1 - nu) * X.D[i][k] * Y.D[j][l];
+  const norm = ([i, j]) => (swap && i !== j ? Math.SQRT1_2 : swap ? 0.5 : 1);
   for (let r = 0; r < n; r++) for (let c = r; c < n; c++) {
     const [i, j] = pairs[r], [k, l] = pairs[c];
-    K[r * n + c] = K[c * n + r] = norm(pairs[r]) * norm(pairs[c]) * (e(i, j, k, l) + e(j, i, k, l) + e(i, j, l, k) + e(j, i, l, k));
+    const v = swap ? e(i, j, k, l) + e(j, i, l, k) + swap * (e(j, i, k, l) + e(i, j, l, k)) : e(i, j, k, l);
+    K[r * n + c] = K[c * n + r] = norm(pairs[r]) * norm(pairs[c]) * v;
   }
   const { values, vectors } = eigenSymmetric(K, n);
   const order = [...values.keys()].sort((a, b) => values[a] - values[b]);
@@ -114,102 +196,206 @@ export function plateModes(nu = PLATE.nu) {
     // The polynomials live on a plate two units wide: a² is 4.
     const o = 4 * Math.sqrt(Math.max(0, values[m]));
     if (o > OMEGA_MAX) break;
-    omega.push(o < 1e-3 ? 0 : o);
-    coef.push(vectors.slice(m * n, m * n + n));
+    const c = new Float64Array(N * N);
+    pairs.forEach(([i, j], q) => {
+      const v = vectors[q * n + m] * norm(pairs[q]);
+      c[i * N + j] += v;
+      if (swap) c[j * N + i] += swap * v;
+    });
+    omega.push(o < 0.1 ? 0 : o);
+    coef.push(c);
   }
-  return { omega, coef, pairs };
+  return { omega, coef };
 }
 
 // ── What a note does to the plate ───────────────────────────────────────────
 
 /** Damping, as a share of each mode's stiffness. A bare sheet rings longer. */
 const LOSS = 0.02;
-/** Samples along half a side; the other three quarters are mirror images. */
-export const HALF = 65;
+/** Samples along half a side of a mode: the rest of it is mirror images. */
+const HALF = 65;
+/** Samples along the whole side of what the plate does. */
+export const SIDE = 2 * HALF - 1;
+/** No closer than this, half-sides, can a fingertip come to the shaker. */
+export const REACH_MIN = 0.1;
+
+/** Solve A·x = b for a few complex unknowns; A by rows, [re, im] pairs. */
+function solveComplex(A, b) {
+  const n = b.length;
+  for (let p = 0; p < n; p++) {
+    let best = p;
+    for (let r = p + 1; r < n; r++) if (Math.hypot(...A[r][p]) > Math.hypot(...A[best][p])) best = r;
+    [A[p], A[best]] = [A[best], A[p]]; [b[p], b[best]] = [b[best], b[p]];
+    const [u, v] = A[p][p], m = u * u + v * v || 1e-300;
+    for (let r = 0; r < n; r++) {
+      if (r === p) continue;
+      const [s, t] = A[r][p], fr = (s * u + t * v) / m, fi = (t * u - s * v) / m;
+      for (let c = p; c < n; c++) { const [x, y] = A[p][c]; A[r][c] = [A[r][c][0] - fr * x + fi * y, A[r][c][1] - fr * y - fi * x]; }
+      b[r] = [b[r][0] - fr * b[p][0] + fi * b[p][1], b[r][1] - fr * b[p][1] - fi * b[p][0]];
+    }
+  }
+  return b.map(([x, y], p) => { const [u, v] = A[p][p], m = u * u + v * v || 1e-300; return [(x * u + y * v) / m, (y * u - x * v) / m]; });
+}
 
 export class Plate {
-  constructor(nu) {
-    const { omega, coef, pairs } = plateModes(nu);
-    this.omega = omega;
-    const n = HALF, K = omega.length;
-    const rows = Array.from({ length: n }, (_, i) => {
-      const { p } = legendre(i / (n - 1), 2 * (DEG - 1));
-      return Float64Array.from({ length: DEG }, (_, k) => p[2 * k] * Math.sqrt((4 * k + 1) / 2));
-    });
-    /** Mode shapes on the quarter plate, one after another. */
-    this.phi = new Float32Array(K * n * n);
-    for (let k = 0; k < K; k++) {
-      const c = new Float64Array(DEG * DEG);
-      pairs.forEach(([i, j], q) => {
-        const v = coef[k][q] * (i === j ? 0.5 : Math.SQRT1_2);
-        c[i * DEG + j] += v; c[j * DEG + i] += v;
-      });
+  constructor(nu = PLATE.nu) {
+    this.nu = nu;
+    /** { o2, phi, f }: ω² and the shape on the quarter plate; f is its parity. */
+    this.modes = [];
+    this._known = 0;
+    this._rows = [0, 1].map(o => Array.from({ length: HALF }, (_, i) => {
+      const { p } = legendre(i / (HALF - 1), MAXDEG);
+      return Float64Array.from({ length: DEG }, (_, k) => p[2 * k + o] * scaled(k, o));
+    }));
+    this.grow();
+    this.lowest = this.modes[1].omega;
+    this.highest = this.modes[this.modes.length - 1].omega;
+    this._q = Array.from({ length: 8 }, () => new Float32Array(HALF * HALF));
+    this._re = new Float32Array(SIDE * SIDE); this._im = new Float32Array(SIDE * SIDE);
+    /** rms motion at each point, 1 on average; and one frozen instant of it. */
+    this.amp = new Float32Array(SIDE * SIDE);
+    this.wave = new Float32Array(SIDE * SIDE);
+  }
+
+  /** Every family is known, so the shaker may leave the centre. */
+  get full() { return this._known >= FAMILIES.length; }
+
+  /** Work out one more family of modes. They cost a moment each, so the first is
+   * all a plate shaken at its centre ever asks for. True when none is left. */
+  grow() {
+    if (this.full) return true;
+    const fam = FAMILIES[this._known++], { omega, coef } = plateModes(this.nu, fam), n = HALF;
+    const X = this._rows[fam.ox], Y = this._rows[fam.oy], half = new Float64Array(DEG);
+    omega.forEach((o, k) => {
+      const c = coef[k], phi = new Float32Array(n * n);
       for (let x = 0; x < n; x++) {
-        const half = new Float64Array(DEG);
-        for (let j = 0; j < DEG; j++) for (let i = 0; i < DEG; i++) half[j] += rows[x][i] * c[i * DEG + j];
+        half.fill(0);
+        for (let i = 0; i < DEG; i++) for (let j = 0; j < DEG; j++) half[j] += X[x][i] * c[i * DEG + j];
         for (let y = 0; y < n; y++) {
           let s = 0;
-          for (let j = 0; j < DEG; j++) s += half[j] * rows[y][j];
-          this.phi[(k * n + y) * n + x] = s;
+          for (let j = 0; j < DEG; j++) s += half[j] * Y[y][j];
+          phi[y * n + x] = s;
         }
       }
-    }
-    this.centre = Float32Array.from({ length: K }, (_, k) => this.phi[k * n * n]);
-    this._re = new Float32Array(n * n); this._im = new Float32Array(n * n);
-    /** rms motion at each point, 1 on average; and one frozen instant of it. */
-    this.amp = new Float32Array(n * n);
-    this.wave = new Float32Array(n * n);
+      this.modes.push({ omega: o, o2: o * o, phi, ox: fam.ox, oy: fam.oy, turned: false });
+      // The same mode with x and y changed over: the same numbers, read across.
+      if (!fam.swap) this.modes.push({ omega: o, o2: o * o, phi, ox: fam.oy, oy: fam.ox, turned: true });
+    });
+    return this.full;
+  }
+
+  /** How far a mode moves at a point. */
+  _at(m, x, y) {
+    const M = HALF - 1, sign = (m.ox && x < 0 ? -1 : 1) * (m.oy && y < 0 ? -1 : 1);
+    let fx = Math.min(M - 1e-4, Math.abs(x) * M), fy = Math.min(M - 1e-4, Math.abs(y) * M);
+    if (m.turned) [fx, fy] = [fy, fx];
+    const i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, a = j * HALF + i, p = m.phi;
+    return sign * ((p[a] * (1 - u) + p[a + 1] * u) * (1 - v) + (p[a + HALF] * (1 - u) + p[a + HALF + 1] * u) * v);
   }
 
   /** Hz → the plate's own units. A plate twice as wide is four times lower. */
   toOmega(hz, size = 1) { return 2 * Math.PI * hz * (PLATE.side * size) ** 2 / BEND; }
-  /** The notes this plate can answer: from its first mode to the last computed. */
+  /** The notes this plate is given: from its first mode to the last computed. Off
+   * the centre it could go lower, but then moving the shaker would also change
+   * which note is heard, and nobody could tell what made the new figure. */
   range(size = 1) {
     const hz = o => o * BEND / (2 * Math.PI * (PLATE.side * size) ** 2);
-    return [hz(this.omega[1] * 0.9), hz(this.omega[this.omega.length - 1])];
+    return [hz(this.lowest * 0.9), hz(this.highest)];
   }
 
   /**
    * The plate under several notes at once.
    *
-   * Each note is the forced answer to a shaker at the centre: every mode takes
-   * part, by how near it is to the note and how much it moves at the centre.
-   * Sand cannot tell phase from phase, so notes add as powers. Each is scaled
-   * to shake the plate equally hard before its own weight: otherwise a note that
-   * happens to hit a resonance would silence all the others.
+   * Each note is the forced answer to the shaker: every mode takes part, by how
+   * near it is to the note and how much it moves where the shaker holds it. A
+   * fingertip pushes back with exactly the force that keeps its point still, so
+   * it is solved for, not drawn. Sand cannot tell phase from phase, so notes add
+   * as powers. Each is scaled to shake the plate equally hard before its own
+   * weight: otherwise a note that happens to hit a resonance would silence all
+   * the others.
    *
    * @param {{f:number, a:number}[]} notes
+   * @param {{x:number, y:number}} [at]  the shaker, −1…1 from side to side
+   * @param {{x:number, y:number, hold:number}[]} [fingers]  hold: 0 off, 1 firm
    */
-  respond(notes, size = 1) {
-    const n = HALF, N = n * n, { amp, wave, _re: re, _im: im } = this;
-    amp.fill(0); wave.fill(0);
+  respond(notes, size = 1, at = null, fingers = []) {
+    const { amp, wave, _re: re, _im: im, _q: Q, modes } = this, n = HALF, W = SIDE, N = W * W, K = modes.length;
+    const dx = at?.x ?? 0, dy = at?.y ?? 0;
+    const held = fingers.filter(t => t.hold > 0.01 && Math.hypot(t.x - dx, t.y - dy) >= REACH_MIN);
+    const atShaker = modes.map(m => this._at(m, dx, dy)), atFinger = held.map(t => modes.map(m => this._at(m, t.x, t.y)));
+    const cr = new Float64Array(K), ci = new Float64Array(K);
+    amp.fill(0);
     let total = 0, best = 0;
     for (const { f, a } of notes) {
       if (!(a > 1e-4)) continue;
       const w2 = this.toOmega(f, size) ** 2;
-      re.fill(0); im.fill(0);
-      for (let k = 0; k < this.omega.length; k++) {
-        const o2 = this.omega[k] ** 2, x = o2 - w2, y = LOSS * (o2 || w2), d = this.centre[k] / (x * x + y * y);
-        const cr = x * d, ci = -y * d, at = k * N;
-        for (let i = 0; i < N; i++) { const p = this.phi[at + i]; re[i] += cr * p; im[i] += ci * p; }
+      // 1 / (stiffness − inertia + i·loss), mode by mode.
+      for (let k = 0; k < K; k++) { const o2 = modes[k].o2, x = o2 - w2, y = LOSS * (o2 || w2), d = 1 / (x * x + y * y); cr[k] = x * d; ci[k] = -y * d; }
+      const between = (p, q) => { let r = 0, i = 0; for (let k = 0; k < K; k++) { const v = p[k] * q[k]; r += v * cr[k]; i += v * ci[k]; } return [r, i]; };
+      let push = [];
+      if (held.length) {
+        const A = atFinger.map((p, i) => atFinger.map((q, j) => {
+          const g = between(p, q), soft = i === j ? 1 / held[i].hold : 1;   // a light touch gives way
+          return [g[0] * soft, g[1] * soft];
+        }));
+        push = solveComplex(A, atFinger.map(p => between(p, atShaker).map(v => -v)));
       }
-      let sum = 0;
-      for (let i = 0; i < N; i++) sum += re[i] * re[i] + im[i] * im[i];
+      let top = 0;
+      for (let k = 0; k < K; k++) {
+        let fr = atShaker[k], fi = 0;
+        for (let j = 0; j < push.length; j++) { fr += push[j][0] * atFinger[j][k]; fi += push[j][1] * atFinger[j][k]; }
+        const x = cr[k] * fr - ci[k] * fi; ci[k] = cr[k] * fi + ci[k] * fr; cr[k] = x;
+        top = Math.max(top, Math.abs(cr[k]) + Math.abs(ci[k]));
+      }
+      // The four parities apart, on a quarter of the plate; then unfolded.
+      const used = [0, 0, 0, 0, 0];
+      for (const q of Q) q.fill(0);
+      for (let k = 0; k < K; k++) {
+        const x = cr[k], y = ci[k];
+        if (Math.abs(x) + Math.abs(y) < top * 1e-4) continue;
+        const { phi, ox, oy, turned } = modes[k];
+        // Turned modes are gathered as they are stored: even in x, odd in y.
+        const s = turned ? 3 : ox && oy ? 1 : ox ? 2 : 0, R = Q[s * 2], I = Q[s * 2 + 1];
+        used[s] = 1;
+        for (let i = 0; i < n * n; i++) { const p = phi[i]; R[i] += x * p; I[i] += y * p; }
+      }
+      const M = n - 1;
+      for (let p = 0, o = re; p < 2; p++, o = im) {
+        const ee = Q[p], oo = Q[2 + p], oe = Q[4 + p], eo = Q[6 + p];
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const i = y * n + x, A = ee[i], B = used[1] ? oo[i] : 0, C = used[2] ? oe[i] : 0, D = used[3] ? eo[x * n + y] : 0;
+          const up = (M + y) * W + M, down = (M - y) * W + M;
+          o[up + x] = A + B + C + D; o[up - x] = A - B - C + D;
+          o[down + x] = A - B + C - D; o[down - x] = A + B - C - D;
+        }
+      }
+      let sum = 0, c2 = 0, s2 = 0;
+      for (let i = 0; i < N; i++) { const x = re[i], y = im[i]; sum += x * x + y * y; c2 += x * x - y * y; s2 += 2 * x * y; }
       const g = a * a * N / Math.max(sum, 1e-30);
       for (let i = 0; i < N; i++) amp[i] += g * (re[i] * re[i] + im[i] * im[i]);
       total += a * a;
-      if (a > best) { best = a; const s = Math.sqrt(g) / a; for (let i = 0; i < N; i++) wave[i] = re[i] * s; }
+      if (a > best) {
+        best = a;
+        // The instant of the swing when the plate is bent the most, and the same
+        // side of it as last time, or the slow wave would jump over.
+        const turn = Math.atan2(s2, c2) / 2, c = Math.cos(turn), s = Math.sin(turn);
+        let same = 0;
+        for (let i = 0; i < N; i++) same += wave[i] * (re[i] * c + im[i] * s);
+        const scale = Math.sqrt(g) / a * (same < 0 ? -1 : 1);
+        for (let i = 0; i < N; i++) wave[i] = (re[i] * c + im[i] * s) * scale;
+      }
     }
     if (total > 0) for (let i = 0; i < N; i++) amp[i] = Math.sqrt(amp[i] / total);
+    else wave.fill(0);
     return total > 0;
   }
 }
 
-/** A field on the quarter plate, read at (x, y) in [−1, 1]². */
+/** A field on the plate, read at (x, y) in [−1, 1]². */
 export function readPlate(field, x, y) {
-  const m = HALF - 1, fx = Math.min(m - 1e-4, Math.abs(x) * m), fy = Math.min(m - 1e-4, Math.abs(y) * m);
-  const i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, at = j * HALF + i;
-  return (field[at] * (1 - u) + field[at + 1] * u) * (1 - v) + (field[at + HALF] * (1 - u) + field[at + HALF + 1] * u) * v;
+  const m = SIDE - 1, fx = Math.max(0, Math.min(m - 1e-4, (x + 1) * 0.5 * m)), fy = Math.max(0, Math.min(m - 1e-4, (y + 1) * 0.5 * m));
+  const i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, at = j * SIDE + i;
+  return (field[at] * (1 - u) + field[at + 1] * u) * (1 - v) + (field[at + SIDE] * (1 - u) + field[at + SIDE + 1] * u) * v;
 }
 
 /**
@@ -229,7 +415,12 @@ export class Sand {
     this.xy = new Float32Array(count * 2);
     /** How hard each grain is being thrown, for the picture. */
     this.kick = new Float32Array(count);
-    for (let i = 0; i < count * 2; i++) this.xy[i] = rand() * 2 - 1;
+    this.scatter();
+  }
+  /** A fresh, even sprinkling. */
+  scatter() {
+    for (let i = 0; i < this.xy.length; i++) this.xy[i] = this.rand() * 2 - 1;
+    this.kick.fill(0);
   }
   step(amp, drive, dt, count = this.kick.length) {
     const { xy, kick, rand } = this, s = 0.042 * Math.sqrt(Math.min(dt, 0.1) * 60);

@@ -1208,6 +1208,15 @@
         <button id="snd-row" class="mbtn" title="Figures side by side">∘∘∘ ROW</button>
         <button id="snd-stereo" class="mbtn" title="Left and right each draw their own figure. Mono: the two coincide">L/R STEREO</button>
       </div>
+      <div class="mode-btns pl-only">
+        <button id="snd-touch" class="mbtn" title="Play the plate by hand: press it to hold a point still, drag the ring to move the shaker (T)">☝ TOUCH</button>
+        <button id="snd-fresh" class="mbtn" title="Sweep the plate and sprinkle it again (F)">⁘ FRESH SAND</button>
+        <button id="snd-centre" class="mbtn" title="The shaker back to the centre">⊙ CENTRE</button>
+      </div>
+      <div class="cg pl-only"><label title="Where the shaker holds the plate, from side to side. 0 is the centre">Shaker Across <span id="snd-driveX-v" class="vd">0.00</span></label>
+        <input type="range" id="snd-driveX" min="-1" max="1" step="0.01" value="0"></div>
+      <div class="cg pl-only"><label title="Where the shaker holds the plate, from edge to edge. 0 is the centre">Shaker Along <span id="snd-driveY-v" class="vd">0.00</span></label>
+        <input type="range" id="snd-driveY" min="-1" max="1" step="0.01" value="0"></div>
       <div class="cg pl-only"><label title="How many of the strongest notes shake the plate at once">Notes <span id="snd-notes-v" class="vd">1</span></label>
         <input type="range" id="snd-notes" min="1" max="6" step="1" value="1"></div>
       <div class="cg pl-only"><label title="A larger plate answers lower and draws finer figures">Plate Size <span id="snd-plate-v" class="vd">45 cm</span></label>

@@ -15,12 +15,15 @@ export const SOUND_DEFAULTS = Object.freeze({
   lowLevel: 1, midLevel: 1, highLevel: 1,
   // The plate: how many notes shake it, its size, how hard, the slow wave, sand.
   view: 'portrait', notes: 1, plate: 1.5, shake: 1, wave: 0.25, sand: 0.9,
+  // Where the shaker holds the plate, −1…1 from side to side; 0, 0 is the centre.
+  driveX: 0, driveY: 0,
 });
 /** [min, max] of every numeric setting. */
 export const SOUND_RANGES = Object.freeze({
   delay: [0.2, 3], trail: [0.25, 1.6], size: [0.4, 2], width: [0.4, 4], spin: [0, 1.5], light: [0.2, 2],
   lowLevel: [0.2, 2], midLevel: [0.2, 2], highLevel: [0.2, 2],
   notes: [1, 6], plate: [0.5, 2.5], shake: [0.2, 2], wave: [0, 1], sand: [0.1, 1],
+  driveX: [-1, 1], driveY: [-1, 1],
 });
 /** Every named choice; the first of each is what an unknown name becomes. */
 export const SOUND_CHOICES = Object.freeze({
@@ -42,7 +45,8 @@ export const SOUND_LOOKS = Object.freeze([
   { name: 'Light pen',    view: 'portrait', style: 'line', fx: 'pen',     colour: 'loud',   layout: 'nested' },
   { name: 'Mirror',       view: 'portrait', style: 'tube', material: 'mirror', colour: 'motion', layout: 'nested' },
   { name: 'Stardust',     view: 'portrait', style: 'dots', fx: 'classic', colour: 'loud',   layout: 'nested' },
-  { name: 'Chladni plate', view: 'plate', notes: 1 },
+  { name: 'Chladni plate', view: 'plate', notes: 1, driveX: 0, driveY: 0 },
+  { name: 'Plate, off centre', view: 'plate', notes: 1, driveX: 0.55, driveY: 0.3 },
   { name: 'Three voices', view: 'portrait', style: 'line', fx: 'scope',   colour: 'time',   layout: 'row' },
 ]);
 
@@ -64,7 +68,11 @@ export function cleanSoundSettings(s) {
 /** R: a new look. The voices, the size and the light stay the operator's. */
 export function randomLook(rand = Math.random, view = 'portrait') {
   const pick = a => a[Math.floor(rand() * a.length)], near = (a, b) => Math.round((a + rand() * (b - a)) * 20) / 20;
-  if (view === 'plate') return { notes: pick([1, 1, 1, 2, 3]), plate: near(0.9, 2.3), wave: near(0, 0.6) };
+  if (view === 'plate') {
+    const centre = rand() < 0.4;   // the centre gives the classic figures, so it comes up often
+    return { notes: pick([1, 1, 1, 2, 3]), plate: near(0.9, 2.3), wave: near(0, 0.6),
+      driveX: centre ? 0 : near(-0.95, 0.95), driveY: centre ? 0 : near(-0.95, 0.95) };
+  }
   return {
     style: pick(['line', 'line', 'tube', 'tube', 'dots']),
     fx: pick(SOUND_CHOICES.fx), material: pick(SOUND_CHOICES.material), colour: pick(SOUND_CHOICES.colour),

@@ -2,18 +2,24 @@
 // against the one claim the mode makes: nobody draws the figure.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { plateModes, Plate, Sand, readPlate, strongestNotes, noteName, HALF } from '../src/chladni.js';
+import { plateModes, Plate, Sand, readPlate, strongestNotes, noteName, FAMILIES, SIDE } from '../src/chladni.js';
 import fs from 'node:fs';
 
 describe('the modes are those of a real plate', () => {
   test('square plate, free edges, against R. Porter (Bristol, 2017), table 1', () => {
-    // ρhω²a⁴/D with a half the side and ν = 0.225, class SS, N = 48. The table's
-    // 25.990 and 876.747 change sign when x and y change places, have a node at
-    // the centre, and are rightly missing here.
-    const got = plateModes(0.225).omega.slice(1, 3).map(o => (o / 4) ** 2);
-    for (const [i, want] of [35.6495, 269.437].entries()) {
-      assert.ok(Math.abs(got[i] / want - 1) < 0.001, `${got[i]} against ${want}`);
-    }
+    // ρhω²a⁴/D with a half the side and ν = 0.225, N = 48. His SS is our first
+    // two families together, his AA the next two, his SA = AS our last.
+    const [c, e, op, om, oe] = FAMILIES.map(f => plateModes(0.225, f).omega.filter(o => o).map(o => (o / 4) ** 2));
+    const join = (a, b) => [...a, ...b].sort((x, y) => x - y);
+    for (const [got, want] of [
+      [join(c, e), [25.9900, 35.6495, 269.437, 876.747]],
+      [join(op, om), [12.4552, 320.969, 375.420, 1526.65, 2687.15]],
+      [oe, [80.9341, 235.500, 730.513, 1104.26]],
+    ]) want.forEach((w, i) => assert.ok(Math.abs(got[i] / w - 1) < 0.0015, `${got[i]} against ${w}`));
+  });
+  test('and against Y. Narita (Hokkaido, 2022), table 17: five figures, ν = 0.3', () => {
+    const all = FAMILIES.flatMap(f => plateModes(0.3, f).omega.flatMap(o => (f.swap ? [o] : [o, o]))).filter(o => o).sort((a, b) => a - b);
+    assert.deepEqual(all.slice(0, 6).map(o => +o.toFixed(3)), [13.468, 19.596, 24.270, 34.801, 34.801, 61.093]);
   });
   test('the plate can also move as a whole, and only once', () => {
     const { omega } = plateModes();
@@ -39,6 +45,41 @@ describe('the answer to a note', () => {
   test('silence does not move it', () => assert.equal(P.respond([]), false));
 });
 
+describe('the shaker and the fingertip', () => {
+  const F = new Plate(); while (!F.grow());
+  const field = (f, at, fingers) => { F.respond([{ f, a: 1 }], 1, at, fingers); return Float32Array.from(F.amp); };
+  const apart = (a, b) => Math.sqrt(a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0) / a.length);
+  const far = (f, map) => { let m = 0; for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) { const [u, v] = map(x, y); m = Math.max(m, Math.abs(f[y * SIDE + x] - f[v * SIDE + u])); } return m; };
+  const E = SIDE - 1;
+  test('at the centre the modes learnt later change nothing', () => {
+    for (const f of [331, 811, 1900]) { P.respond([{ f, a: 1 }]); assert.ok(apart(P.amp, field(f)) < 1e-3, `${f}`); }
+  });
+  test('at the centre the figure has every symmetry of a square, off it none', () => {
+    const c = field(811), o = field(811, { x: 0.5, y: 0.2 });
+    for (const map of [(x, y) => [E - x, y], (x, y) => [x, E - y], (x, y) => [y, x]]) {
+      assert.ok(far(c, map) < 1e-3); assert.ok(far(o, map) > 0.5);
+    }
+  });
+  test('move the shaker to its mirror image, and the figure is the mirror image', () => {
+    const a = field(811, { x: 0.5, y: 0.2 }), b = field(811, { x: -0.2, y: 0.5 });
+    let m = 0; for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) m = Math.max(m, Math.abs(a[y * SIDE + x] - b[x * SIDE + (E - y)]));
+    assert.ok(m < 1e-2, `${m}`);
+  });
+  test('the plate stands still under every finger, and the figure is another one', () => {
+    const at = { x: 0.5, y: 0.25 }, tips = [{ x: -0.5, y: 0.5, hold: 1 }, { x: 0.25, y: -0.75, hold: 1 }], free = field(811, at);
+    for (const n of [1, 2]) {
+      const a = field(811, at, tips.slice(0, n));
+      for (const t of tips.slice(0, n)) assert.ok(readPlate(a, t.x, t.y) < 0.01, `${readPlate(a, t.x, t.y)}`);
+      assert.ok(apart(a, free) > 0.1);
+    }
+  });
+  test('control — no touch at all is no finger, and one on the shaker is refused', () => {
+    const at = { x: 0.5, y: 0.25 }, free = field(811, at);
+    assert.equal(apart(free, field(811, at, [{ x: -0.5, y: 0.5, hold: 0 }])), 0);
+    assert.equal(apart(free, field(811, at, [{ x: 0.5, y: 0.27, hold: 1 }])), 0);
+  });
+});
+
 describe('the sand', () => {
   const seeded = (x = 11) => () => (x = x * 16807 % 2147483647) / 2147483647;
   const mean = (s, f) => { let m = 0; for (let i = 0; i < s.kick.length; i++) m += f(s.xy[i * 2], s.xy[i * 2 + 1]); return m / s.kick.length; };
@@ -52,7 +93,7 @@ describe('the sand', () => {
     }
   });
   test('control — on a plate that shakes evenly no figure appears', () => {
-    const even = new Float32Array(HALF * HALF).fill(1), s = new Sand(4000, seeded());
+    const even = new Float32Array(SIDE * SIDE).fill(1), s = new Sand(4000, seeded());
     for (let i = 0; i < 300; i++) s.step(even, 1, 1 / 60);
     const q = [0, 0, 0, 0]; for (let i = 0; i < 4000; i++) q[(Math.abs(s.xy[i * 2]) > 0.5) * 2 + (Math.abs(s.xy[i * 2 + 1]) > 0.5)]++;
     assert.ok(Math.max(...q) / Math.min(...q) < 1.2, q.join(' '));
@@ -65,7 +106,7 @@ describe('the sand', () => {
   });
   test('neither file that draws it says where a line is', () => {
     const src = fs.readFileSync(new URL('../src/plate-view.js', import.meta.url), 'utf8');
-    assert.doesNotMatch(src, /plate\.amp(?!, mix)/, 'the view reads the strength field for something besides moving the sand');
+    assert.doesNotMatch(src, /plate\.amp(?!, landed)/, 'the view reads the strength field for something besides moving the sand');
   });
 });
 

@@ -289,6 +289,7 @@ export class SoundShape {
     this._taps = null;      // filters + analysers, alive only while the mode is on
     this._tapRoot = null;
     this.plate = null;
+    this.hand = false;      // TOUCH: the plate answers to a finger, not the camera
     this._noteTap = null;
     this._savedTrail = null;
     this._mix = 0;          // 0 the thread on the body, 1 the sound
@@ -561,7 +562,8 @@ export class SoundShape {
     this._time += dt;
     this.scene.background = r.scene.background;
     this._trail(S.style === 'line' && S.fx === 'trails');
-    this._angle = (this._angle + dt * S.spin) % (2 * Math.PI);
+    // Nobody can play a plate that turns away under the finger.
+    if (!(S.view === 'plate' && this.hand)) this._angle = (this._angle + dt * S.spin) % (2 * Math.PI);
     const row = S.layout === 'row';
     this.group.rotation.y = row ? 0 : this._angle;
 
@@ -597,7 +599,7 @@ export class SoundShape {
         level = Math.sqrt(level / b.length);
       }
       this.plate.update(dt, { S, an: live ? this._noteTap : null, sampleRate: this.audio.audioCtx?.sampleRate, level,
-        mix: this._mix, angle: this._angle, aspect: cam.aspect, px: this._shared.uPx.value, bloom });
+        mix: this._mix, angle: this._angle, aspect: cam.aspect, px: this._shared.uPx.value, bloom, hand: this.hand });
       return;
     }
 

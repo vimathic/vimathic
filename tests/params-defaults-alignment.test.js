@@ -260,7 +260,8 @@ describe('each set() reaches every engine field the registry says it owns', () =
                     detail: 0.2, phase: 0.8,
                     // CYMATICS keeps its six in one settings object.
                     sndDelay: 1.5, sndTrail: 0.5, sndSize: 1.25, sndWidth: 2, sndSpin: 0.75, sndLight: 0.5,
-                    sndLow: 0.5, sndMid: 1.5, sndHigh: 0.75, sndPlate: 2, sndShake: 0.5, sndWave: 0.25 };
+                    sndLow: 0.5, sndMid: 1.5, sndHigh: 0.75, sndPlate: 2, sndShake: 0.5, sndWave: 0.25,
+                    sndShakerX: 0.5, sndShakerY: -0.5 };
     for (const [id, p] of Object.entries(PARAMS)) {
       const ctx = makeCtx();
       assert.ok(id in probe, `PARAMS.${id} has no probe value — add one`);

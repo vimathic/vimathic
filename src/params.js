@@ -485,6 +485,7 @@ export const PARAMS = {
     ['sndWidth', 'width', 'Thickness'], ['sndSpin', 'spin', 'Spin'], ['sndLight', 'light', 'Light'],
     ['sndLow', 'lowLevel', 'Bass Level'], ['sndMid', 'midLevel', 'Mids Level'], ['sndHigh', 'highLevel', 'Highs Level'],
     ['sndPlate', 'plate', 'Plate Size'], ['sndShake', 'shake', 'Shake'], ['sndWave', 'wave', 'Slow Wave'],
+    ['sndShakerX', 'driveX', 'Shaker Across'], ['sndShakerY', 'driveY', 'Shaker Along'],
   ].map(([id, key, label]) => [id, {
     label: `Cymatics ${label}`,
     min: SOUND_RANGES[key][0], max: SOUND_RANGES[key][1], default: SOUND_DEFAULTS[key],

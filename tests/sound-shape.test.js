@@ -103,6 +103,18 @@ describe('the thread on the body', () => {
   });
 });
 
+describe('the hand on the plate', () => {
+  const src = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  test('T and F are on the buttons, in main.js and in both documents', () => {
+    assert.match(src('index.html'), /id="snd-touch"[^>]*\(T\)/); assert.match(src('index.html'), /id="snd-fresh"[^>]*\(F\)/);
+    assert.match(src('src/main.js'), /key === 'f'\) \{ ui\.freshSand/); assert.match(src('src/main.js'), /key === 't'\) \{ ui\.toggleTouch/);
+    for (const d of ['documents/cymatics.md', 'documents/hotkeys.md']) { assert.match(src(d), /<kbd>T<\/kbd>[^|\n]*touch/i); assert.match(src(d), /<kbd>F<\/kbd>[^|\n]*sand/i); }
+  });
+  test('every ready look of the plate says where the shaker is, or the last one would linger', () => {
+    for (const l of SOUND_LOOKS.filter(l => l.view === 'plate')) assert.ok('driveX' in l && 'driveY' in l, l.name);
+  });
+});
+
 describe('the panel, the page and the code name the same things', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const doc = fs.readFileSync(new URL('../documents/cymatics.md', import.meta.url), 'utf8');

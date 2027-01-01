@@ -40,11 +40,11 @@ The method is called **delay embedding**, or phase-space reconstruction. Takens'
 
 Ernst Chladni showed in the 1780s that sand on a vibrating plate gathers in figures, and that each tone has its own. In the 1960s Hans Jenny gave the study of such forms its name: *cymatics*. This view is a simulation of that experiment.
 
-1. **The plate** is a square of aluminium, 1 mm thick and 45 cm a side unless you change it, free at its edges and shaken at its centre. Its ways of vibrating are computed from Kirchhoff's plate equation by Ritz's method. The frequencies agree with a published table (R. Porter, University of Bristol, 2017) to within 0.1%.
+1. **The plate** is a square of aluminium, 1 mm thick and 45 cm a side unless you change it, free at its edges and shaken at one point: the centre, until you move it. Its ways of vibrating are computed from Kirchhoff's plate equation by Ritz's method. The frequencies agree with a published table (R. Porter, University of Bristol, 2017) to within 0.15%, and the first six with another (Y. Narita, Hokkaido University, 2022) to all five figures.
 2. **The notes** are the strongest ones in your track, a few times a second. Their names stand above the sliders.
 3. **The sand.** Each grain knows one thing: how hard the plate kicks where it lies. It hops that far in a random direction. Nothing leads it to the quiet lines, and no line is stored or drawn anywhere. The sand stays where nothing throws it out.
 
-**What is ours.** Only the strongest note shakes the plate, unless you raise **Notes**: under a whole mix a real plate shows almost nothing, because every pitch wipes out the figure of the last. Each note shakes the plate equally hard, where on a real one some notes ring and others barely move it. The bending you see is slowed down and much enlarged; the real one is too small and too fast to see. Sand that reaches the edge turns back instead of falling off. And the plate is an ideal one: no screw holes, no uneven metal, no hand on the edge.
+**What is ours.** Only the strongest note shakes the plate, unless you raise **Notes**: under a whole mix a real plate shows almost nothing, because every pitch wipes out the figure of the last. Each note shakes the plate equally hard, where on a real one some notes ring and others barely move it. The bending you see is slowed down and much enlarged; the real one is too small and too fast to see. Sand that reaches the edge turns back instead of falling off. Seen from below the metal turns to glass, or the sand would be hidden. And the plate is an ideal one: no screw holes, no uneven metal.
 
 ## Settings
 
@@ -88,12 +88,19 @@ The sliders:
 
 ### PLATE
 
+Play it by hand:
+
+- **TOUCH**, or <kbd>T</kbd>: touch the plate with a finger or the mouse and it stands still at that point. The figure rebuilds itself around your fingertip. Up to four fingers at once. Drag the ring and you move the shaker. Beside the plate a drag still turns the camera. The plate stops spinning while TOUCH is on.
+- **FRESH SAND**, or <kbd>F</kbd>: sand swept off and sprinkled again, to watch a figure being born.
+- **CENTRE**: the shaker back to the middle.
+
 | Slider | Hold and drag | What it does |
 |---|---|---|
 | Notes | | How many of the strongest notes shake the plate at once, 1 to 6 |
 | Plate Size | <kbd>C</kbd> | A larger plate answers lower notes and draws finer figures |
 | Shake | <kbd>S</kbd> | How hard the plate is driven. Gently, the figure forms slowly and stays sharp |
 | Slow Wave | <kbd>U</kbd> | The bending of the plate, slowed down. 0 keeps it flat |
+| Shaker Across, Shaker Along | | Where the shaker holds the plate. At the centre every figure is symmetrical; anywhere else the same note draws another one |
 | Sand | | How many grains, up to 24,000 (9,000 on a phone) |
 | Grain Size | <kbd>X</kbd> | |
 
@@ -105,6 +112,7 @@ Every slider with a key is in the MIDI list, as *Cymatics Delay* and so on. <kbd
 
 - A solo voice, flute or violin, in either view. One source gives the clearest figure.
 - On the plate: long notes, a slow scale, a tone generator. The sand needs about a second to find a figure.
+- On the plate, with a long note: **TOUCH**, and press slowly along an edge. Then drag the shaker into a corner.
 - One held chord, and then the same chord with one string out of tune.
 - **Delay** moved slowly while a bass note holds.
 

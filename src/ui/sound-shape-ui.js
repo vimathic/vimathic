@@ -8,6 +8,7 @@
 // sound-shape-ui.js — the Formulas / Cymatics switch and its settings.
 
 import { PLATE } from '../chladni.js';
+import { bindPlateHand } from './plate-hand.js';
 import { AutoCycler } from './auto-cycle.js';
 import { SOUND_DEFAULTS, SOUND_LOOKS, SOUND_RANGES, randomLook } from '../sound-settings.js';
 
@@ -40,7 +41,8 @@ export function bindSoundShapeUI(ui, sound) {
     document.body.classList.toggle('sound-on', S.on);
     document.body.classList.toggle('plate-on', plate);
     $('snd-about').textContent = plate
-      ? 'A metal plate shaken by the notes you hear. The sand gathers where the plate stands still.'
+      ? (sound.hand ? 'Press the plate: your fingertip holds it still there. Drag the ring to move the shaker. Beside the plate you turn the camera.'
+        : 'A metal plate shaken by the notes you hear. The sand gathers where the plate stands still.')
       : 'The sound draws itself: each point is the wave now, a moment ago, and two moments ago.';
     $('snd-width-name').textContent = plate ? 'Grain Size' : 'Thickness';
     $('engine-sound').checked = S.on;
@@ -48,7 +50,7 @@ export function bindSoundShapeUI(ui, sound) {
     const lit = {
       'snd-low': S.low, 'snd-mid': S.mid, 'snd-high': S.high, 'snd-mix': S.mix,
       'snd-portrait': !plate, 'snd-plate-view': plate,
-      'snd-stereo': S.stereo,
+      'snd-stereo': S.stereo, 'snd-touch': sound.hand, 'snd-centre': !S.driveX && !S.driveY,
       'snd-line': S.style === 'line', 'snd-tube': S.style === 'tube', 'snd-dots': S.style === 'dots',
       'snd-nested': S.layout === 'nested', 'snd-row': S.layout === 'row',
     };
@@ -119,6 +121,18 @@ export function bindSoundShapeUI(ui, sound) {
   $('snd-auto').addEventListener('click', () => ui.autoLook.toggle());
   $('snd-portrait').addEventListener('click', () => ui.setSoundShape({ view: 'portrait' }));
   $('snd-plate-view').addEventListener('click', () => ui.setSoundShape({ view: 'plate' }));
+  const onPlate = () => sound.on && sound.settings.view === 'plate';
+  ui.freshSand = () => { if (onPlate()) sound.plate?.pour(); };
+  ui.toggleTouch = () => {
+    if (!onPlate()) return;
+    sound.hand = !sound.hand;
+    paint();
+    ui._showToast?.(sound.hand ? '☝ Press the plate to hold it still; drag the ring to move the shaker' : '☝ Touch off: dragging turns the camera');
+  };
+  $('snd-touch').addEventListener('click', () => ui.toggleTouch());
+  $('snd-fresh').addEventListener('click', () => ui.freshSand());
+  $('snd-centre').addEventListener('click', () => ui.setSoundShape({ driveX: 0, driveY: 0 }));
+  bindPlateHand(sound.render.renderer.domElement, sound, patch => ui.setSoundShape(patch));
   // Which notes are on the plate now. Four times a second is as fast as it reads.
   setInterval(() => {
     const text = sound.on && sound.settings.view === 'plate' && ui.audio.isPlaying ? sound.plate?.label || '…' : '';
