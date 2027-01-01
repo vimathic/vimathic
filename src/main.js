@@ -5,6 +5,8 @@
  * https://github.com/vimathic/vimathic
  */
 
+import { SoundShape } from './sound-shape.js';
+import { bindSoundShapeUI } from './ui/sound-shape-ui.js';
 import { AudioEngine }  from './audio.js';
 import { RenderEngine } from './render.js';
 import { ShaderEditor, ModelLoader } from './shaders.js';
@@ -159,6 +161,9 @@ const ui = new UIController({
   gifRec, webmRec,
 });
 ui.bindAll();
+
+const sound = new SoundShape(render, audio);
+bindSoundShapeUI(ui, sound);
 
 const clip = new ClipPlayer(ui);
 ui.bindClip(clip);
@@ -362,7 +367,15 @@ window.addEventListener('keydown', e => {
   // `?? ''`: Chrome dispatches key events with no `key` when an autofill
   // suggestion is accepted; elementOwnsKey above already copes, this did not
   // (FIX(review K7)).
-  switch ((e.key ?? '').toLowerCase()) {
+  // F, D and T pick a formula, a shape and a material. Under CYMATICS none is
+  // drawn, and changing them unseen would surprise on the way back. R keeps the
+  // half that shows: the palette.
+  let key = (e.key ?? '').toLowerCase();
+  if (sound.on) {
+    if (key === 'f' || key === 'd' || key === 't') return;
+    if (key === 'r') key = 'q';
+  }
+  switch (key) {
     case ' ':          e.preventDefault(); audio.togglePlay(); break;
     case 'arrowleft':  e.preventDefault(); audio.prevTrack();  break;
     case 'arrowright': e.preventDefault(); audio.nextTrack();  break;
@@ -438,6 +451,7 @@ window.addEventListener('keydown', e => {
     // W — flip to the other side of the subject. The camera system owns
     // rotAngle and the camera, so it owns the turn; see flipAzimuth().
     case 'w': camera.flipAzimuth(); break;
+    case 'm': ui.setSoundShape({ on: !sound.on }); break;
     // G — fade grid in/out. Was 'C' historically; moved to G when C was
     // claimed by the hold-and-drag alias for Wave Intensity (see
     // controls.js _fsParams). Single-letter alias for 'grid'.
@@ -643,8 +657,10 @@ function animate() {
   // Sync detected BPM to camera programmer context.
   camera.estimatedBpm = audio.estimatedBpm;
 
-  // Math formula CPU geometry update (when active).
-  mathViz.tick(time);
+  // Math formula CPU geometry update (when active). Under CYMATICS no formula
+  // is on screen, so none is computed.
+  if (sound.on) sound.update(dt, now);
+  else mathViz.tick(time);
 
   // Push audio values to GPU uniforms (throttled, see UNIFORM_INTERVAL).
   if (now - lastUniformUpdate >= UNIFORM_INTERVAL) {

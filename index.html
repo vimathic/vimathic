@@ -179,6 +179,22 @@
       white-space:nowrap;align-items:center;justify-content:center;min-width:0}
     #midi-badge.active{color:var(--green);border-color:rgba(0,255,170,.5);display:flex}
 
+    /* CYMATICS: each engine shows its own controls. .fm-only is put on the
+       formula engine's rows by src/ui/sound-shape-ui.js. */
+    body:not(.sound-on) .snd-only,body.sound-on .fm-only{display:none!important}
+    .engine-row{display:flex;align-items:center;justify-content:space-between;gap:10px;
+      margin:10px 0 4px;padding:2px 2px;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
+    .engine-row #engine-name{font-size:12px;letter-spacing:1px;color:#99a;transition:color .25s}
+    body.sound-on .engine-row #engine-name{color:var(--green)}
+    .ios-switch{appearance:none;-webkit-appearance:none;position:relative;flex:0 0 auto;margin:0;
+      width:44px;height:26px;border-radius:13px;background:#2a2a3c;cursor:pointer;transition:background .25s}
+    .ios-switch::after{content:'';position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;
+      background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.45);transition:transform .25s cubic-bezier(.3,1.2,.5,1)}
+    .ios-switch:checked{background:var(--green)}
+    .ios-switch:checked::after{transform:translateX(18px)}
+    .ios-switch:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+    body.nightly .ios-switch::after{background:#b9b9c4}
+    @media(prefers-reduced-motion:reduce){.ios-switch,.ios-switch::after{transition:none}}
     /* ── Controls panel ───────────────────────────────────────────────────── */
     .controls-panel{position:absolute;bottom:14px;right:14px;background:var(--panel);
       backdrop-filter:blur(14px);border-radius:12px;z-index:200;width:292px;
@@ -944,6 +960,7 @@
   F random formula · D next shape · T material · R random all<br>
   Q random color · E next color<br>
   W flip camera · G grid · I this hint · P glitch<br>
+  M formula / cymatics<br>
   <span style="color:#445">Hold + drag (mouse / touchpad / wheel):<br>
   amp V · wave C · bloom A · bass L/X · treble K/Z · rings S<br>
   formula detail B · phase N · shader knobs Y U H J</span>
@@ -981,6 +998,12 @@
       <div class="pl-list" id="pl-list"><div class="pl-empty" id="pl-empty">No tracks loaded</div></div>
       <div class="pl-drop" id="pl-drop">↑ click or drag MP3/WAV</div>
     </div>
+    <!-- Who draws: a formula the music moves, or the sound itself. The name is
+         the engine on screen now; src/ui/sound-shape-ui.js writes it. -->
+    <label class="engine-row" title="On: no formula, the sound draws its own figure. Hotkey M">
+      <span id="engine-name">Formulas</span>
+      <input type="checkbox" role="switch" id="engine-sound" class="ios-switch" aria-label="Cymatics">
+    </label>
     <!-- ── Color + Bloom — most-reached-for controls right after transport ── -->
     <div class="sec">▸ VISUAL STYLE</div>
     <div class="mode-btns">
@@ -1109,6 +1132,34 @@
     </div>
     <div class="cg"><label>Bloom <span id="blmv" class="vd">0.55</span></label>
       <input type="range" id="bloom" min="0" max="1.5" step="0.05" value="0.55"></div>
+
+    <div class="sec snd-only">▸ CYMATICS</div>
+    <div class="snd-only" id="sound-shape-wrap">
+      <div style="font-size:8px;color:#778;margin:0 0 5px;line-height:1.5">The sound draws itself: each point is the wave now, a moment ago, and two moments ago.</div>
+      <div class="mode-btns">
+        <button id="snd-low"  class="mbtn" title="30–200 Hz">BASS</button>
+        <button id="snd-mid"  class="mbtn" title="200–2000 Hz">MIDS</button>
+        <button id="snd-high" class="mbtn" title="2–10 kHz, drawn as sparks">HIGHS</button>
+        <button id="snd-mix"  class="mbtn" title="The whole mix, unfiltered">FULL MIX</button>
+      </div>
+      <div class="mode-btns">
+        <button id="snd-line" class="mbtn">∿ LINE</button>
+        <button id="snd-dots" class="mbtn">◌ DOTS</button>
+        <button id="snd-nested" class="mbtn" title="One figure inside another">◎ NESTED</button>
+        <button id="snd-row" class="mbtn" title="Figures side by side">∘∘∘ ROW</button>
+      </div>
+      <div class="cg"><label title="1.00 is measured from the sound: the delay at which a pure tone is round">Delay <span id="snd-delay-v" class="vd">1.00</span></label>
+        <input type="range" id="snd-delay" min="0.2" max="3" step="0.05" value="1"></div>
+      <div class="cg"><label title="How much of the past stays on screen">Trail <span id="snd-trail-v" class="vd">1.00</span></label>
+        <input type="range" id="snd-trail" min="0.25" max="1.6" step="0.05" value="1"></div>
+      <div class="cg"><label>Size <span id="snd-size-v" class="vd">1.00</span></label>
+        <input type="range" id="snd-size" min="0.4" max="2" step="0.05" value="1"></div>
+      <div class="cg"><label>Spin <span id="snd-spin-v" class="vd">0.30</span></label>
+        <input type="range" id="snd-spin" min="0" max="1.5" step="0.05" value="0.3"></div>
+      <div class="cg"><label>Line Light <span id="snd-light-v" class="vd">1.00</span></label>
+        <input type="range" id="snd-light" min="0.2" max="2" step="0.05" value="1"></div>
+      <button id="snd-reset" title="Cymatics settings only">RESET CYMATICS</button>
+    </div>
 
     <div class="sec">▸ DEFORM MODE</div>
     <div class="mode-btns">
@@ -2225,7 +2276,9 @@
     const siblings = [];
     let cur = sec.nextElementSibling;
     while (cur && !cur.classList.contains('sec')) {
-      siblings.push(cur);
+      // The Formulas / Cymatics switch stands between two sections and belongs
+      // to neither: folding the playlist must not take it away.
+      if (!cur.classList.contains('engine-row')) siblings.push(cur);
       cur = cur.nextElementSibling;
     }
     sec._collapsibleSiblings = siblings;

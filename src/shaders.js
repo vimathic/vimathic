@@ -1082,6 +1082,9 @@ vec3 getColor(int cm, float t){
 }
 `;
 
+/** Every palette and getColor(), for programs outside this file. */
+export const PALETTE_GLSL = _COLOR_FUNS;
+
 // ── Shared surface-material GLSL ───────────────────────────────────────────
 // Extracted so both the main FS and the shader-editor FS template (SE_FS_
 // TEMPLATE) include identical material code without copy-paste drift.

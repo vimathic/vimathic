@@ -6,6 +6,7 @@
 //
 // Called once from UIController.bindAll().
 
+import { SOUND_DEFAULTS } from '../sound-shape.js';
 import { DOM, elementOwnsKey } from '../dom.js';
 import { bindParamSliders, resetParamsToDefault, PARAMS, applyParam,
          NIGHT_SCHEME_FIRST, NIGHT_SCHEMES, ALL_SCHEMES, dragRange } from '../params.js';
@@ -990,6 +991,7 @@ export function bindControls(ui) {
     // starfield has no other writer". Neither holds: NIGHT has not touched the
     // stars since r6, and the starfield's own switch is STARS, reset below.
     ui.setNightly?.(false);
+    ui.setSoundShape?.(SOUND_DEFAULTS);
 
     // ── Visual mode + shape + formula ─────────────────────────────────────
     // FIX(#15, r3): route the viz-mode reset through the same engine call + UI
@@ -1321,6 +1323,8 @@ export function bindControls(ui) {
    * this rule J does not reach it there; MIDI, presets and RESET ALL do.
    */
   const _keyReaches = id => {
+    // Under CYMATICS only the bloom is on the panel; the rest move a formula.
+    if (ui.soundShape?.on) return id === 'bloom';
     const bank = _SLOT_BANK[id];
     return !bank || _slotBanks()[bank];
   };

@@ -22,6 +22,7 @@ VIMATHIC has two kinds of keyboard shortcuts: **tap** keys that trigger an actio
 | <kbd>Q</kbd> | Random color scheme — from all 54, or from the NIGHT ten while that mode is on |
 | <kbd>E</kbd> | Next color scheme — steps through all 54, or around the NIGHT ten while that mode is on |
 | <kbd>W</kbd> | Flip camera 180° around its orbit |
+| <kbd>M</kbd> | Switch between Formulas and Cymatics, where the sound draws its own figure. Under Cymatics <kbd>F</kbd>, <kbd>D</kbd> and <kbd>T</kbd> do nothing, and <kbd>R</kbd> changes the colour only |
 | <kbd>G</kbd> | Toggle ground grid |
 | <kbd>P</kbd> | Glitch punch — a brief bloom surge plus ~200 ms of viewport jitter, with the beat ring flashed once |
 | <kbd>I</kbd> | Toggle this hotkey hint overlay |

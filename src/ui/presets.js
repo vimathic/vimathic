@@ -50,6 +50,8 @@ const STATE_FIELDS = [
   // happened to be left, so it rendered differently depending on session
   // history — the same defect bandDepth had before v3.
   'bandCharacter',
+  // CYMATICS and its settings. A file without it is a formula preset.
+  'soundShape',
 ];
 
 /**
@@ -293,6 +295,7 @@ export const PresetMixin = {
       // the starfield as the operator has it.
       nightly:     r.nightly ?? false,
       bandCharacter: this.audio?.bandCharacter !== false,
+      ...(this.soundShape?.on ? { soundShape: { ...this.soundShape.settings } } : {}),
 
       // ── Camera ──────────────────────────────────────────────────────────
       camera: {
@@ -428,6 +431,10 @@ export const PresetMixin = {
     // follows the engine. No opinion, no change, as with nightly below: an
     // optional field, so no version bump (see CURRENT_PRESET_VERSION).
     if (s.starsOn != null) this.setStars?.(!!s.starsOn);
+    // A snapshot that draws something decides which engine draws it. Only the
+    // mode goes off for a formula preset: the settings wait for the next time.
+    if (s.soundShape) this.setSoundShape?.(s.soundShape);
+    else if (s.shape || s.gpuSelVal != null) this.setSoundShape?.({ on: false });
     // keepPalette: the snapshot's own colorIdx was applied above, through
     // PARAM_FIELDS. Without it NIGHT would drag a bright-palette snapshot to
     // scheme 44 on restore — the switch-on nudge is for a hand on the button,
