@@ -188,6 +188,11 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Changed
 
+- **The Chladni plate is light enough for a phone.** Its physics runs in a worker
+  of its own and no longer holds the picture; modes are summed as polynomials and
+  drawn out once, which is also exact where weak modes used to be skipped; the
+  slow wave, the hops and the colour of the sand moved to the GPU; the portrait's
+  filters no longer run behind the plate. Films wait for the plate's answer.
 - **Speed audit of the older code.** COLLAPSE and VOLUME are computed in the math
   worker, as SURFACE already was; they used to take the frame's own time. The
   worker also runs when the page is opened from disk, or its file is missing:

@@ -12,7 +12,8 @@
 
 import * as THREE from 'three';
 import { PALETTE_GLSL, STUDIO_GLSL } from './shaders.js';
-import { Plate, Sand, readPlate, strongestNotes, noteName } from './chladni.js';
+import { Sand, SIDE, readPlate, strongestNotes, noteName } from './chladni.js';
+import { PlateMind } from './plate-mind.js';
 
 const GRAINS = 24000, GRAINS_MOBILE = 9000;
 /** Half a side of the sheet on screen, in world units, at Size 1. */
@@ -24,32 +25,73 @@ const FINGERS = 4;
 
 const PALETTE_U = 'uniform int uCM, uCMNext; uniform float uCMBlend, uGlare;\n';
 
-const GRAIN_VERT = `attribute float aKick; uniform float uPx, uSize; varying float vKick;
-void main(){ vKick = aKick; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p;
-gl_PointSize = clamp(uSize / max(-p.z, .01) / uPx, 1.3, 40.); }`;
-const GRAIN_FRAG = `precision highp float;
-${PALETTE_U}uniform float uTone, uLight; varying float vKick;
-${PALETTE_GLSL}
+// The slow wave is a texture, one texel per sample of chladni.js, read the way
+// readPlate reads it. The sheet and every grain on it bend on the GPU.
+const WAVE_GLSL = `uniform highp sampler2D uWave; uniform float uBend;
+float wave(vec2 p){
+  vec2 f = clamp((p + 1.) * .5 * ${(SIDE - 1).toFixed(1)}, 0., ${(SIDE - 1).toFixed(1)} - 1e-4); ivec2 i = ivec2(f); vec2 w = f - vec2(i);
+  return mix(mix(texelFetch(uWave, i, 0).r, texelFetch(uWave, i + ivec2(1, 0), 0).r, w.x),
+    mix(texelFetch(uWave, i + ivec2(0, 1), 0).r, texelFetch(uWave, i + ivec2(1, 1), 0).r, w.x), w.y);
+}
+`;
+const GRAIN_VERT = `precision highp float;
+attribute float aKick; attribute vec3 aFrom;
+uniform float uPx, uSize, uHop, uMix, uTone, uLight; uniform vec4 uFlow; varying vec3 vC;
+${PALETTE_U}${PALETTE_GLSL}
+${WAVE_GLSL}
 void main(){
-  vec2 q = gl_PointCoord * 2. - 1.; float r2 = dot(q, q);
-  if (r2 > 1.) discard;
+  float n = float(gl_VertexID);
+  vec3 p = vec3(position.x, 0., position.y) * ${REACH.toFixed(1)};
+  p.y = .012 + (uBend != 0. ? wave(position.xy) * uBend : 0.);
+  // Each grain hops in its own time, as high as it is kicked.
+  if (aKick > .01) { float h = sin(uHop + mod(n * 2.399, 3.14159265)); p.y += .13 * min(aKick, 1.6) * h * h; }
+  if (uMix < 1.) {
+    float k = clamp(uMix * 1.5 - .5 * fract(n * .618034), 0., 1.);
+    vec3 f = aFrom;
+    // From a hand it falls; off a body it flows. uFlow: that body is not on the
+    // plate's turntable, cos and sin of the turn and the plate's size undo it.
+    if (uFlow.w > .5) { k = k * k * (3. - 2. * k); f = vec3(f.x * uFlow.x + f.z * uFlow.y, f.y, f.z * uFlow.x - f.x * uFlow.y) / uFlow.z; }
+    else k *= k;
+    p = mix(f, p, k);
+  }
+  vec4 e = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * e;
+  gl_PointSize = clamp(uSize / max(-e.z, .01) / uPx, 1.3, 40.);
+  // A grain has one colour, so it is worked out once, here.
   // The palette reads the note: low at one end, high at the other. A grain in
   // the air is a shade further along than one at rest.
-  float t = clamp(uTone + .16 * min(vKick, 1.), .05, .97);
+  float t = clamp(uTone + .16 * min(aKick, 1.), .05, .97);
   vec3 c = mix(getColor(uCM, t), getColor(uCMNext, t), uCMBlend);
   // Where a palette is nearly black, sand borrows its bright end: no light, no sand.
   vec3 hi = mix(getColor(uCM, .92), getColor(uCMNext, .92), uCMBlend);
   float m = max(c.r, max(c.g, c.b)); c = mix(hi, c, smoothstep(.03, .22, m));
   m = max(c.r, max(c.g, c.b)); c *= max(1., .6 / max(m, .02));
-  float lit = .55 + .6 * max(0., dot(vec3(q.x, -q.y, sqrt(1. - r2)), normalize(vec3(.35, .8, .5))));
   // Flying grains are dimmer: the eye should find where the sand has settled.
-  gl_FragColor = vec4(c * lit * uLight * mix(1., .2, smoothstep(.02, .5, vKick)), 1.);
+  vC = c * uLight * mix(1., .2, smoothstep(.02, .5, aKick));
 }`;
-const SHEET_VERT = `varying vec3 vPos, vN; varying vec2 vUv; attribute vec3 aN;
-void main(){ vUv = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vPos = p.xyz; vN = normalMatrix * aN; gl_Position = projectionMatrix * p; }`;
+const GRAIN_FRAG = `precision highp float;
+varying vec3 vC;
+void main(){
+  vec2 q = gl_PointCoord * 2. - 1.; float r2 = dot(q, q);
+  if (r2 > 1.) discard;
+  float lit = .55 + .6 * max(0., dot(vec3(q.x, -q.y, sqrt(1. - r2)), normalize(vec3(.35, .8, .5))));
+  gl_FragColor = vec4(vC * lit, 1.);
+}`;
+const SHEET_VERT = `precision highp float;
+varying vec3 vPos, vN, vC; varying vec2 vUv; uniform float uTone;
+${PALETTE_U}${PALETTE_GLSL}
+${WAVE_GLSL}
+void main(){
+  vUv = uv; vec3 q = position, n = vec3(0., 1., 0.);
+  if (uBend != 0.) {
+    vec2 c = q.xz / ${REACH.toFixed(1)}, a = max(c - ${(2 / SEG).toFixed(8)}, -1.), b = min(c + ${(2 / SEG).toFixed(8)}, 1.), d = (b - a) * ${REACH.toFixed(1)};
+    q.y = wave(c) * uBend;
+    n = normalize(vec3(-(wave(vec2(b.x, c.y)) - wave(vec2(a.x, c.y))) * uBend / d.x, 1., -(wave(vec2(c.x, b.y)) - wave(vec2(c.x, a.y))) * uBend / d.y));
+  }
+  vec4 p = modelViewMatrix * vec4(q, 1.); vPos = p.xyz; vN = normalMatrix * n; gl_Position = projectionMatrix * p;
+  vC = mix(getColor(uCM, uTone), getColor(uCMNext, uTone), uCMBlend);   // one for the whole sheet
+}`;
 const SHEET_FRAG = `precision highp float;
-${PALETTE_U}uniform float uTone, uLight; varying vec3 vPos, vN; varying vec2 vUv;
-${PALETTE_GLSL}
+${PALETTE_U}uniform float uLight; varying vec3 vPos, vN, vC; varying vec2 vUv;
 ${STUDIO_GLSL}
 void main(){
   vec3 V = normalize(-vPos), N = normalize(vN);
@@ -62,7 +104,7 @@ void main(){
   N = normalize(N + vec3(0., 0., brush * .05));
   mat3 w = transpose(mat3(viewMatrix));
   vec3 env = studioEnv(reflect(w * -V, w * N));
-  vec3 c = mix(getColor(uCM, uTone), getColor(uCMNext, uTone), uCMBlend);
+  vec3 c = vC;
   float rim = pow(1. - clamp(dot(N, V), 0., 1.), 3.);
   vec2 e = min(vUv, 1. - vUv); float edge = 1. - smoothstep(0., .006, min(e.x, e.y));
   vec3 col = env * vec3(.075, .08, .095) + c * (.012 + .05 * rim) + edge * (c * .4 + .05);
@@ -72,26 +114,31 @@ void main(){
 export class PlateView {
   constructor(render, isMobile) {
     const U = render.U;
-    this.plate = new Plate();
+    this.plate = new PlateMind();
     const n = isMobile ? GRAINS_MOBILE : GRAINS;
     this.sand = new Sand(n);
     this.group = new THREE.Group();
+    this._wave = new THREE.DataTexture(new Float32Array(SIDE * SIDE), SIDE, SIDE, THREE.RedFormat, THREE.FloatType);
+    this._wave.needsUpdate = true;
+    this._bendU = { value: 0 };
     const common = () => ({ uCM: U.uCM, uCMNext: U.uCMNext, uCMBlend: U.uCMBlend, uGlare: U.uGlare,
-      uTone: { value: 0.6 }, uLight: { value: 1 } });
+      uTone: { value: 0.6 }, uLight: { value: 1 }, uWave: { value: this._wave }, uBend: this._bendU });
 
-    this._pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    // A grain goes to the GPU as chladni.js keeps it: where it lies and its kick.
+    this._pos = new THREE.BufferAttribute(this.sand.xy, 2).setUsage(THREE.DynamicDrawUsage);
     this._kick = new THREE.BufferAttribute(this.sand.kick, 1).setUsage(THREE.DynamicDrawUsage);
+    this._from = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', this._pos); g.setAttribute('aKick', this._kick);
+    g.setAttribute('position', this._pos); g.setAttribute('aKick', this._kick); g.setAttribute('aFrom', this._from);
     this.grains = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: GRAIN_VERT, fragmentShader: GRAIN_FRAG,
-      uniforms: { ...common(), uPx: { value: 0.001 }, uSize: { value: 0.03 } } }));
+      uniforms: { ...common(), uPx: { value: 0.001 }, uSize: { value: 0.03 }, uHop: { value: 0 }, uMix: { value: 1 },
+        uFlow: { value: new THREE.Vector4(1, 0, 1, 0) } } }));
     this.grains.frustumCulled = false;
+    // Two numbers a grain, so the library cannot measure the heap for itself.
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2 * REACH);
 
     const s = new THREE.PlaneGeometry(2 * REACH, 2 * REACH, SEG, SEG);
     s.rotateX(-Math.PI / 2);
-    this._sheetPos = s.attributes.position.setUsage(THREE.DynamicDrawUsage);
-    this._sheetN = new THREE.BufferAttribute(new Float32Array(this._sheetPos.count * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    s.setAttribute('aN', this._sheetN);
     this.sheet = new THREE.Mesh(s, new THREE.ShaderMaterial({ vertexShader: SHEET_VERT, fragmentShader: SHEET_FRAG,
       uniforms: common(), side: THREE.DoubleSide, transparent: true }));
     this.sheet.frustumCulled = false;
@@ -117,17 +164,17 @@ export class PlateView {
     this.label = '';
     this._tone = 0.6; this._level = 0; this._peak = 0; this._t = 0; this._bend = 0;
     this._db = new Float32Array(NOTE_FFT / 2);
-    this._from = null;
   }
 
   /** Where the grains come from: the formula's body, or a hand above the plate. */
   arriveFrom(points) {
-    const n = this.sand.kick.length, f = (this._from ??= new Float32Array(n * 3));
+    const n = this.sand.kick.length, f = this._from.array;
     for (let i = 0; i < n; i++) {
       const j = i * 3;
       if (points) { const k = ((Math.random() * points.length / 3) | 0) * 3; f[j] = points[k]; f[j + 1] = points[k + 1]; f[j + 2] = points[k + 2]; }
       else { f[j] = this.sand.xy[i * 2] * REACH * 0.7; f[j + 1] = 3.5 + Math.random() * 3; f[j + 2] = this.sand.xy[i * 2 + 1] * REACH * 0.7; }
     }
+    this._from.needsUpdate = true;
     this._fromBody = !!points;
   }
 
@@ -160,10 +207,10 @@ export class PlateView {
 
   /** The shaker and the fingertips, this frame. */
   _hands(dt, S, hand) {
-    // Off the centre the plate needs modes it has not worked out yet: one family
-    // a frame, and the shaker waits for them where it is.
+    // Off the centre the plate needs modes it has not worked out yet, and the
+    // shaker waits for them where it is.
     const away = S.driveX || S.driveY;
-    if ((away || hand || this.fingers.length) && !this.plate.full) this.plate.grow();
+    this._grow = !!(away || hand || this.fingers.length) && !this.plate.full;
     if (this.plate.full || !away) {
       const k = 1 - Math.exp(-dt / 0.08);
       for (const [c, want] of [['x', S.driveX], ['y', S.driveY]]) {
@@ -241,7 +288,7 @@ export class PlateView {
       this.label = this.notes.filter(n => n.on).map(n => noteName(n.f)).join(' · ');
     } else { this._level *= Math.exp(-dt / 0.12); }
 
-    const ringing = this._level > 0.02 && this.plate.respond(this.notes, S.plate, this.at, this.fingers);
+    const ringing = this.plate.ask(this._level > 0.02 ? this.notes : [], S.plate, this.at, this.fingers, this._grow);
     const drive = ringing ? this._level * S.shake : 0;
     const count = Math.round(this.sand.kick.length * S.sand);
     // Sand in the air is not on the plate yet.
@@ -254,57 +301,22 @@ export class PlateView {
     const swing = S.wave * 0.16 * REACH * Math.min(1, drive) * Math.sin(this._t * 2 * Math.PI * 0.7);
     this._bend += (swing - this._bend) * Math.min(1, dt * 20);
     const bend = Math.abs(this._bend) > 1e-4 ? this._bend : 0;
-    this._place(count, drive, bend, landed, size);
-    this._shapeSheet(bend);
+    this._bendU.value = bend;
+    if (bend && this._shown !== this.plate.turn) {
+      this._shown = this.plate.turn;
+      this._wave.image.data.set(this.plate.wave); this._wave.needsUpdate = true;
+    }
+    this._pos.needsUpdate = this._kick.needsUpdate = true;
+    this.grains.geometry.setDrawRange(0, count);
     this._showHands(dt, hand, bend);
 
     for (const m of [this.grains, this.sheet]) { m.material.uniforms.uTone.value = this._tone; }
     const u = this.grains.material.uniforms;
     u.uLight.value = 1.3 * S.light / (0.5 + 1.1 * bloom);
+    u.uHop.value = (this._t * 19) % Math.PI; u.uMix.value = landed;
+    u.uFlow.value.set(Math.cos(-angle), Math.sin(-angle), size, this._fromBody ? 1 : 0);
     u.uPx.value = px; u.uSize.value = 0.021 * S.width * size;
     this.sheet.material.uniforms.uLight.value = Math.min(1, mix * 1.3) * Math.min(1.5, S.light);
     this.sheet.visible = this.rod.visible = mix > 0.02;
-  }
-
-  _place(count, drive, bend, mix, size) {
-    const { xy, kick } = this.sand, p = this._pos.array, wave = this.plate.wave, t = this._t * 19;
-    for (let i = 0; i < count; i++) {
-      const x = xy[i * 2], z = xy[i * 2 + 1], j = i * 3;
-      p[j] = x * REACH; p[j + 2] = z * REACH;
-      let y = 0.012;
-      if (bend) y += readPlate(wave, x, z) * bend;
-      // Each grain hops in its own time, as high as it is kicked.
-      if (kick[i] > 0.01) { const h = Math.sin(t + i * 2.399); y += 0.13 * Math.min(kick[i], 1.6) * h * h; }
-      p[j + 1] = y;
-    }
-    if (mix < 1 && this._from) {
-      const f = this._from, c = Math.cos(-this.group.rotation.y), s = Math.sin(-this.group.rotation.y);
-      for (let i = 0; i < count; i++) {
-        let k = Math.min(1, Math.max(0, mix * 1.5 - 0.5 * ((i * 0.618034) % 1)));
-        // From a hand it falls; off a body it flows.
-        k = this._fromBody ? k * k * (3 - 2 * k) : k * k;
-        const j = i * 3;
-        let x = f[j], y = f[j + 1], z = f[j + 2];
-        if (this._fromBody) { const a = x * c + z * s, b = -x * s + z * c; x = a / size; z = b / size; y /= size; }
-        p[j] = x + (p[j] - x) * k; p[j + 1] = y + (p[j + 1] - y) * k; p[j + 2] = z + (p[j + 2] - z) * k;
-      }
-    }
-    this._pos.needsUpdate = this._kick.needsUpdate = true;
-    this.grains.geometry.setDrawRange(0, count);
-  }
-
-  _shapeSheet(bend) {
-    const p = this._sheetPos.array, n = this._sheetN.array, w = this.plate.wave, m = SEG + 1, h = 2 * REACH / SEG;
-    if (!bend && this._flat) return;
-    this._flat = !bend;
-    for (let i = 0; i < m * m; i++) p[i * 3 + 1] = bend ? readPlate(w, p[i * 3] / REACH, p[i * 3 + 2] / REACH) * bend : 0;
-    for (let r = 0; r < m; r++) for (let c = 0; c < m; c++) {
-      const i = r * m + c, y = k => p[k * 3 + 1];
-      const dx = (y(c < SEG ? i + 1 : i) - y(c ? i - 1 : i)) / (h * (c && c < SEG ? 2 : 1));
-      const dz = (y(r < SEG ? i + m : i) - y(r ? i - m : i)) / (h * (r && r < SEG ? 2 : 1));
-      const l = 1 / Math.hypot(dx, 1, dz);
-      n[i * 3] = -dx * l; n[i * 3 + 1] = l; n[i * 3 + 2] = -dz * l;
-    }
-    this._sheetPos.needsUpdate = this._sheetN.needsUpdate = true;
   }
 }

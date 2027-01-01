@@ -91,16 +91,21 @@ export const BAND_MAP_REF_TIME = 7.0;
 // index.html (plugins/vimathic-inline-worker.js), and a Blob made from it may be
 // run from anywhere. Served pages still use the file; the text is for disk, and
 // for a server the file was never uploaded to.
-function inlineMathWorker() {
+export function inlineMathWorker() {
   const source = globalThis.document?.getElementById?.('math-worker-source')?.textContent;
   if (!source) return null;
   return new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
 }
 
+/** The one place a worker is started; the plate hires a second one (plate-mind.js). */
+export function startMathWorker() {
+  return (globalThis.location?.protocol === 'file:' && inlineMathWorker())
+    || new Worker(new URL('./math-worker.js', import.meta.url), { type: 'module' });
+}
+
 function createMathWorker() {
   try {
-    const w = (globalThis.location?.protocol === 'file:' && inlineMathWorker())
-      || new Worker(new URL('./math-worker.js', import.meta.url), { type: 'module' });
+    const w = startMathWorker();
     if (typeof window !== 'undefined') window._vimathic_worker_active = true;
     return w;
   } catch (e) {

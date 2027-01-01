@@ -254,11 +254,10 @@ export class FilmMaker {
     Object.assign(audio, { trackStart, trackOfs });
   }
 
-  /** CPU formulas are computed in a worker, in real time. Wait for this frame's. */
+  /** CPU formulas and the Chladni plate are computed in workers, in real time. Wait for this frame's. */
   async _worker(clock) {
-    const m = this.app.mathViz;
-    if (!m?.active || !m._workerBusy) return;
-    const t = clock.realNow();
-    while (m._workerBusy && clock.realNow() - t < 3000) await clock.realDelay(0);
+    const m = this.app.mathViz, sound = this.app.sound, t = clock.realNow();
+    const busy = () => (m?.active && m._workerBusy) || (sound?.active && sound.settings.view === 'plate' && sound.plate?.plate.busy);
+    while (busy() && clock.realNow() - t < 3000) await clock.realDelay(0);
   }
 }

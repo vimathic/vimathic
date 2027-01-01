@@ -446,17 +446,29 @@ export class SoundShape {
       try { this._tapRoot.disconnect(t.head); } catch (_) {}
       for (const node of t.nodes) { try { node.disconnect(); } catch (_) {} }
     }
-    try { this._tapRoot.disconnect(this._noteTap); } catch (_) {}
+    if (this._noteTap) try { this._tapRoot.disconnect(this._noteTap); } catch (_) {}
     this._noteTap = null;
     this._taps = this._tapRoot = null;
   }
 
-  /** Two cascaded second-order sections per edge: 24 dB per octave. */
+  /** What the view on screen listens through, and nothing for the other one: the
+   * portrait's filters cost a phone's audio thread as much as all the rest.
+   * Two cascaded second-order sections per edge: 24 dB per octave. */
   _ensureTaps() {
     const root = this.audio.analyser, ctx = this.audio.audioCtx;
     if (!root || !ctx || ctx.state === 'closed') return false;
-    if (this._taps && this._tapRoot === root) return true;
+    const plate = this.settings.view === 'plate';
+    if (this._taps && this._tapRoot === root && !!this._noteTap === plate) return true;
     this._dropTaps();
+    this._tapRoot = root;
+    if (plate) {
+      this._taps = [];
+      this._noteTap = ctx.createAnalyser();
+      this._noteTap.fftSize = NOTE_FFT;
+      this._noteTap.smoothingTimeConstant = 0.5;
+      root.connect(this._noteTap);
+      return true;
+    }
     this._taps = LAYERS.map(def => {
       const nodes = [];
       const add = (type, f) => {
@@ -483,11 +495,6 @@ export class SoundShape {
       const buf = () => new Float32Array(def.fft);
       return { head: nodes[0], nodes, an: [mono, left, right], buf: [buf(), buf(), buf()] };
     });
-    this._noteTap = ctx.createAnalyser();
-    this._noteTap.fftSize = NOTE_FFT;
-    this._noteTap.smoothingTimeConstant = 0.5;
-    root.connect(this._noteTap);
-    this._tapRoot = root;
     return true;
   }
 

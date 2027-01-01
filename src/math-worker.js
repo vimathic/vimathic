@@ -50,6 +50,7 @@
 //         nothing left to serve — so read this channel as "say exactly what
 //         died", never as "die more cheaply".
 
+import { Plate } from './chladni.js';
 import {
   getFormula, catalogueEntry, VOLUME_FORMULAS, collapseChart,
   generateSurfaceFromFormula, generateCollapseScalarField, generateVolumeFromFormula,
@@ -60,6 +61,8 @@ import {
 let formulaFn   = null;
 let formulaKey  = null;
 let body = null, chart = null;
+
+let plate = null;
 
 // FIX(#4, r3): the whole handler runs under try/catch — that is what makes the
 // "never thrown" promise above true. Any of the 192 catalogue formulas can
@@ -116,6 +119,24 @@ self.onmessage = ({ data }) => {
       case 'deactivate': {
         formulaFn  = null;
         formulaKey = null;
+        break;
+      }
+
+      // The Chladni plate (src/plate-mind.js). It has a worker of its own, made
+      // from this same file, and keeps its modes between messages.
+      case 'plate': {
+        plate ??= new Plate();
+        if (data.grow) plate.grow();
+        const sounding = plate.respond(data.notes, data.size, data.at, data.fingers);
+        // The plate keeps its own fields; the picture gets copies, in the memory
+        // it has just finished with.
+        const [amp, wave] = [plate.amp, plate.wave].map((f, i) => {
+          const out = data.spare[i] ? new Float32Array(data.spare[i]) : new Float32Array(f.length);
+          out.set(f);
+          return out;
+        });
+        self.postMessage({ type: 'plate', amp, wave, sounding, full: plate.full, lowest: plate.lowest, highest: plate.highest },
+          [amp.buffer, wave.buffer]);
         break;
       }
 

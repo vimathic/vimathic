@@ -240,17 +240,24 @@ function solveComplex(A, b) {
 export class Plate {
   constructor(nu = PLATE.nu) {
     this.nu = nu;
-    /** { o2, phi, f }: ω² and the shape on the quarter plate; f is its parity. */
+    /** { omega, o2, c, ox, oy, turned }: ω, ω² and the weights of its polynomials. */
     this.modes = [];
     this._known = 0;
-    this._rows = [0, 1].map(o => Array.from({ length: HALF }, (_, i) => {
-      const { p } = legendre(i / (HALF - 1), MAXDEG);
-      return Float64Array.from({ length: DEG }, (_, k) => p[2 * k + o] * scaled(k, o));
-    }));
+    // The polynomials of each parity at each sample of half a side, row by row.
+    this._rows = [0, 1].map(o => {
+      const r = new Float64Array(HALF * DEG);
+      for (let i = 0; i < HALF; i++) {
+        const { p } = legendre(i / (HALF - 1), MAXDEG);
+        for (let k = 0; k < DEG; k++) r[i * DEG + k] = p[2 * k + o] * scaled(k, o);
+      }
+      return r;
+    });
     this.grow();
     this.lowest = this.modes[1].omega;
     this.highest = this.modes[this.modes.length - 1].omega;
     this._q = Array.from({ length: 8 }, () => new Float32Array(HALF * HALF));
+    this._c = Array.from({ length: 8 }, () => new Float64Array(DEG * DEG));
+    this._seen = null;
     this._re = new Float32Array(SIDE * SIDE); this._im = new Float32Array(SIDE * SIDE);
     /** rms motion at each point, 1 on average; and one frozen instant of it. */
     this.amp = new Float32Array(SIDE * SIDE);
@@ -264,33 +271,49 @@ export class Plate {
    * all a plate shaken at its centre ever asks for. True when none is left. */
   grow() {
     if (this.full) return true;
-    const fam = FAMILIES[this._known++], { omega, coef } = plateModes(this.nu, fam), n = HALF;
-    const X = this._rows[fam.ox], Y = this._rows[fam.oy], half = new Float64Array(DEG);
+    const fam = FAMILIES[this._known++], { omega, coef } = plateModes(this.nu, fam);
     omega.forEach((o, k) => {
-      const c = coef[k], phi = new Float32Array(n * n);
-      for (let x = 0; x < n; x++) {
-        half.fill(0);
-        for (let i = 0; i < DEG; i++) for (let j = 0; j < DEG; j++) half[j] += X[x][i] * c[i * DEG + j];
-        for (let y = 0; y < n; y++) {
-          let s = 0;
-          for (let j = 0; j < DEG; j++) s += half[j] * Y[y][j];
-          phi[y * n + x] = s;
-        }
-      }
-      this.modes.push({ omega: o, o2: o * o, phi, ox: fam.ox, oy: fam.oy, turned: false });
+      const c = coef[k];
+      this.modes.push({ omega: o, o2: o * o, c, ox: fam.ox, oy: fam.oy, turned: false });
       // The same mode with x and y changed over: the same numbers, read across.
-      if (!fam.swap) this.modes.push({ omega: o, o2: o * o, phi, ox: fam.oy, oy: fam.ox, turned: true });
+      if (!fam.swap) this.modes.push({ omega: o, o2: o * o, c, ox: fam.oy, oy: fam.ox, turned: true });
     });
     return this.full;
   }
 
-  /** How far a mode moves at a point. */
-  _at(m, x, y) {
-    const M = HALF - 1, sign = (m.ox && x < 0 ? -1 : 1) * (m.oy && y < 0 ? -1 : 1);
-    let fx = Math.min(M - 1e-4, Math.abs(x) * M), fy = Math.min(M - 1e-4, Math.abs(y) * M);
-    if (m.turned) [fx, fy] = [fy, fx];
-    const i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, a = j * HALF + i, p = m.phi;
-    return sign * ((p[a] * (1 - u) + p[a + 1] * u) * (1 - v) + (p[a + HALF] * (1 - u) + p[a + HALF + 1] * u) * v);
+  /** How far every mode moves at a point, read between samples as the picture is. */
+  _at(x, y) {
+    const M = HALF - 1, N = DEG, row = (v, o) => {
+      const f = Math.min(M - 1e-4, Math.abs(v) * M), i = f | 0, u = f - i, r = this._rows[o], out = new Float64Array(N);
+      const sign = o && v < 0 ? -1 : 1;
+      for (let k = 0; k < N; k++) out[k] = sign * (r[i * N + k] * (1 - u) + r[(i + 1) * N + k] * u);
+      return out;
+    };
+    const X = [row(x, 0), row(x, 1)], Y = [row(y, 0), row(y, 1)];
+    return Float64Array.from(this.modes, ({ c, ox, oy, turned }) => {
+      const A = turned ? Y[oy] : X[ox], B = turned ? X[ox] : Y[oy];
+      let s = 0;
+      for (let i = 0; i < N; i++) { let h = 0; for (let j = 0; j < N; j++) h += c[i * N + j] * B[j]; s += A[i] * h; }
+      return s;
+    });
+  }
+
+  /** Sums of polynomials → their samples on the quarter plate, one axis at a
+   * time; the real and the imaginary part together. */
+  _sample(R, I, X, Y, re, im) {
+    const N = DEG, hr = (this._hr ??= new Float64Array(DEG)), hi = (this._hi ??= new Float64Array(DEG));
+    for (let x = 0; x < HALF; x++) {
+      for (let j = 0; j < N; j++) {
+        let p = 0, q = 0;
+        for (let i = 0, at = j; i < N; i++, at += N) { const a = X[x * N + i]; p += a * R[at]; q += a * I[at]; }
+        hr[j] = p; hi[j] = q;
+      }
+      for (let y = 0, r = 0, o = x; y < HALF; y++, o += HALF) {
+        let p = 0, q = 0;
+        for (let j = 0; j < N; j++, r++) { const b = Y[r]; p += hr[j] * b; q += hi[j] * b; }
+        re[o] = p; im[o] = q;
+      }
+    }
   }
 
   /** Hz → the plate's own units. A plate twice as wide is four times lower. */
@@ -319,14 +342,18 @@ export class Plate {
    * @param {{x:number, y:number, hold:number}[]} [fingers]  hold: 0 off, 1 firm
    */
   respond(notes, size = 1, at = null, fingers = []) {
-    const { amp, wave, _re: re, _im: im, _q: Q, modes } = this, n = HALF, W = SIDE, N = W * W, K = modes.length;
+    const { amp, wave, _re: re, _im: im, _q: Q, _c: C8, modes } = this, n = HALF, W = SIDE, N = W * W, K = modes.length;
     const dx = at?.x ?? 0, dy = at?.y ?? 0;
     const held = fingers.filter(t => t.hold > 0.01 && Math.hypot(t.x - dx, t.y - dy) >= REACH_MIN);
-    const atShaker = modes.map(m => this._at(m, dx, dy)), atFinger = held.map(t => modes.map(m => this._at(m, t.x, t.y)));
+    // The shaker mostly stays where it is.
+    if (this._seen?.x !== dx || this._seen.y !== dy || this._seen.v.length !== K) this._seen = { x: dx, y: dy, v: this._at(dx, dy) };
+    const atShaker = this._seen.v, atFinger = held.map(t => this._at(t.x, t.y));
     const cr = new Float64Array(K), ci = new Float64Array(K);
     amp.fill(0);
-    let total = 0, best = 0;
-    for (const { f, a } of notes) {
+    let total = 0;
+    const loudest = notes.reduce((m, q) => (m && m.a >= q.a ? m : q), null);
+    for (const note of notes) {
+      const { f, a } = note;
       if (!(a > 1e-4)) continue;
       const w2 = this.toOmega(f, size) ** 2;
       // 1 / (stiffness − inertia + i·loss), mode by mode.
@@ -340,46 +367,54 @@ export class Plate {
         }));
         push = solveComplex(A, atFinger.map(p => between(p, atShaker).map(v => -v)));
       }
-      let top = 0;
       for (let k = 0; k < K; k++) {
         let fr = atShaker[k], fi = 0;
         for (let j = 0; j < push.length; j++) { fr += push[j][0] * atFinger[j][k]; fi += push[j][1] * atFinger[j][k]; }
         const x = cr[k] * fr - ci[k] * fi; ci[k] = cr[k] * fi + ci[k] * fr; cr[k] = x;
-        top = Math.max(top, Math.abs(cr[k]) + Math.abs(ci[k]));
       }
-      // The four parities apart, on a quarter of the plate; then unfolded.
-      const used = [0, 0, 0, 0, 0];
-      for (const q of Q) q.fill(0);
+      // The modes are added up as polynomials, 324 numbers each, and only their
+      // sum is drawn out on the plate: the four parities apart, on a quarter of
+      // it; then unfolded.
+      const used = [0, 0, 0, 0];
+      for (const c of C8) c.fill(0);
       for (let k = 0; k < K; k++) {
-        const x = cr[k], y = ci[k];
-        if (Math.abs(x) + Math.abs(y) < top * 1e-4) continue;
-        const { phi, ox, oy, turned } = modes[k];
-        // Turned modes are gathered as they are stored: even in x, odd in y.
-        const s = turned ? 3 : ox && oy ? 1 : ox ? 2 : 0, R = Q[s * 2], I = Q[s * 2 + 1];
+        const x = cr[k], y = ci[k], { c, ox, oy, turned } = modes[k];
+        // Turned modes are gathered as they are stored: odd in x, even in y.
+        const s = turned ? 3 : ox && oy ? 1 : ox ? 2 : 0, R = C8[s * 2], I = C8[s * 2 + 1];
+        if (!x && !y) continue;
         used[s] = 1;
-        for (let i = 0; i < n * n; i++) { const p = phi[i]; R[i] += x * p; I[i] += y * p; }
+        for (let i = 0; i < c.length; i++) { const p = c[i]; R[i] += x * p; I[i] += y * p; }
+      }
+      for (let s = 0; s < 4; s++) {
+        if (!used[s]) { Q[s * 2].fill(0); Q[s * 2 + 1].fill(0); continue; }
+        const X = this._rows[s ? 1 : 0], Y = this._rows[s === 1 ? 1 : 0];
+        this._sample(C8[s * 2], C8[s * 2 + 1], X, Y, Q[s * 2], Q[s * 2 + 1]);
       }
       const M = n - 1;
       for (let p = 0, o = re; p < 2; p++, o = im) {
-        const ee = Q[p], oo = Q[2 + p], oe = Q[4 + p], eo = Q[6 + p];
-        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-          const i = y * n + x, A = ee[i], B = used[1] ? oo[i] : 0, C = used[2] ? oe[i] : 0, D = used[3] ? eo[x * n + y] : 0;
-          const up = (M + y) * W + M, down = (M - y) * W + M;
-          o[up + x] = A + B + C + D; o[up - x] = A - B - C + D;
-          o[down + x] = A - B + C - D; o[down - x] = A + B - C - D;
+        const ee = Q[p], oo = Q[2 + p], oe = Q[4 + p], eo = Q[6 + p], plain = used[0] && !used[1] && !used[2] && !used[3];
+        for (let y = 0; y < n; y++) {
+          const up = (M + y) * W + M, down = (M - y) * W + M, r = y * n;
+          // Shaken at the centre, the four quarters are one.
+          if (plain) { for (let x = 0; x < n; x++) o[up + x] = o[up - x] = o[down + x] = o[down - x] = ee[r + x]; continue; }
+          for (let x = 0; x < n; x++) {
+            const A = ee[r + x], B = oo[r + x], C = oe[r + x], D = eo[x * n + y];
+            const s = A + B, d = A - B, e = C + D, f = C - D;
+            o[up + x] = s + e; o[up - x] = d - f; o[down + x] = d + f; o[down - x] = s - e;
+          }
         }
       }
-      let sum = 0, c2 = 0, s2 = 0;
-      for (let i = 0; i < N; i++) { const x = re[i], y = im[i]; sum += x * x + y * y; c2 += x * x - y * y; s2 += 2 * x * y; }
+      let sum = 0;
+      for (let i = 0; i < N; i++) { const x = re[i], y = im[i]; sum += x * x + y * y; }
       const g = a * a * N / Math.max(sum, 1e-30);
-      for (let i = 0; i < N; i++) amp[i] += g * (re[i] * re[i] + im[i] * im[i]);
+      for (let i = 0; i < N; i++) { const x = re[i], y = im[i]; amp[i] += g * (x * x + y * y); }
       total += a * a;
-      if (a > best) {
-        best = a;
+      if (note === loudest) {
         // The instant of the swing when the plate is bent the most, and the same
         // side of it as last time, or the slow wave would jump over.
+        let c2 = 0, s2 = 0, same = 0;
+        for (let i = 0; i < N; i++) { const x = re[i], y = im[i]; c2 += x * x - y * y; s2 += 2 * x * y; }
         const turn = Math.atan2(s2, c2) / 2, c = Math.cos(turn), s = Math.sin(turn);
-        let same = 0;
         for (let i = 0; i < N; i++) same += wave[i] * (re[i] * c + im[i] * s);
         const scale = Math.sqrt(g) / a * (same < 0 ? -1 : 1);
         for (let i = 0; i < N; i++) wave[i] = (re[i] * c + im[i] * s) * scale;
