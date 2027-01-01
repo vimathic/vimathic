@@ -193,11 +193,14 @@ function analyse(src) {
 
   // Statements that mention an integer TYPE, split on the semicolons that
   // remain. `ivec[234]` is listed beside `int` because it does not contain it.
+  // A case label is an integer, and nothing else will do.
+  for (const m of bare.matchAll(/\bcase\b[^:]*:/g)) push(m.index, m.index + m[0].length);
+
   let from = 0;
   for (let k = 0; k <= bare.length; k++) {
     if (k === bare.length || bare[k] === ';') {
       const seg = bare.slice(from, k);
-      if (/(^|[^\w])(?:int|ivec[234])(?![\w])/.test(seg)) push(from, k);
+      if (/(^|[^\w])(?:u?int|[iu]vec[234])(?![\w])/.test(seg)) push(from, k);
       from = k + 1;
     }
   }

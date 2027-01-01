@@ -22,6 +22,7 @@ import { MIDIController, ShuffleBag } from './utils.js';
 import { applyParam, syncParamUI, NIGHT_SCHEMES, ALL_SCHEMES, nextInPool, PARAMS } from './params.js';
 import { OutputManager, SecondScreen } from './outputs.js';
 import { GifRecorder, WebmRecorder } from './recorder.js';
+import { keepAwake } from './keep-awake.js';
 import { MathVisualizer } from './math-visualizer.js';
 import { getAllFormulasList } from './math-collections.js';
 import { FormulaPicker, isMathValue } from './formula-picker.js';
@@ -170,7 +171,9 @@ bindSoundShapeUI(ui, sound);
 
 const clip = new ClipPlayer(ui);
 ui.bindClip(clip);
-bindFilmModal(ui, new FilmMaker({ audio, render, mathViz, ui, clip, sound }), {
+const film = new FilmMaker({ audio, render, mathViz, ui, clip, sound });
+keepAwake(() => audio.isPlaying || film.running || clip.playing || webmRec.recording || gifRec.recording || gifRec.encoding);
+bindFilmModal(ui, film, {
   // STOP MOTION would film one still, and a recorder would film the film.
   release() {
     if (isFrozen) DOM.btnFreezeFrame.click();
@@ -633,7 +636,7 @@ function animate() {
   // FIX(#8): hoisted ABOVE the freeze gate. STOP MOTION must freeze the
   // PICTURE, not the audio pipeline. Everything inside audio.update() that is
   // obliged to keep ticking lives here: _checkCrossfadeCleanup(), the beat
-  // detector, _trackBpm() and _updateSeek(). Crossfade cleanup in particular is
+  // detector, the tempo and _updateSeek(). Crossfade cleanup in particular is
   // polled on audioCtx.currentTime rather than scheduled with setTimeout
   // precisely so it cannot be starved (see audio.js _checkCrossfadeCleanup) —
   // freezing mid-crossfade used to leave the outgoing AudioBufferSourceNode and

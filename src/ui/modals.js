@@ -458,7 +458,7 @@ function bindRecordingSection(ui, setOutFeedback) {
         // future codec list adds an mp4 fallback.
         const ext = meta.mimeType.includes('webm') ? 'webm' : 'mp4';
         downloadBlob(blob, `vimathic-${Date.now()}.${ext}`);
-        setOutFeedback(`✓ WebM saved: ${meta.sizeMb.toFixed(1)} MB`, 'var(--green)');
+        setOutFeedback(`✓ ${ext === 'webm' ? 'WebM' : 'MP4'} saved: ${meta.sizeMb.toFixed(1)} MB`, 'var(--green)');
       };
       webm.cb.onError    = msg => {
         setRecording(false);
@@ -702,7 +702,8 @@ function bindCameraEditor(ui) {
       // Drag to retime. We listen on document for mousemove/mouseup so
       // the drag continues even if the cursor leaves the marker — the
       // standard pattern for slider-like draggables.
-      el.addEventListener('mousedown', e => {
+      // Pointer events: a finger drags it as well as a mouse.
+      el.addEventListener('pointerdown', e => {
         e.preventDefault();
         const rect = bar.getBoundingClientRect();
         const move = ev => {
@@ -710,12 +711,14 @@ function bindCameraEditor(ui) {
           el.style.left = (kf.t * 100) + '%';
         };
         const up = () => {
-          document.removeEventListener('mousemove', move);
-          document.removeEventListener('mouseup', up);
+          document.removeEventListener('pointermove', move);
+          document.removeEventListener('pointerup', up);
+          document.removeEventListener('pointercancel', up);
           cam.cb.onTimelineRender(cam.cpKeyframes, cam.cpSelectedKf);
         };
-        document.addEventListener('mousemove', move);
-        document.addEventListener('mouseup', up);
+        document.addEventListener('pointermove', move);
+        document.addEventListener('pointerup', up);
+        document.addEventListener('pointercancel', up);
       });
       bar.appendChild(el);
     });

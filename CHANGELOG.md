@@ -287,6 +287,21 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Fixed
 
+- **The tempo is the track's.** It was the mean distance between bass hits, and a
+  bass line hits between the beats too: the built-in track, a steady 122, read
+  190-290. Now it is the period the whole spectrum repeats with. The clip player's
+  BARS, the AUTO buttons, the camera's `bpm` and the beat-synced GIF all use it.
+- **Eight bars in the Clip Player are eight bars.** Each step took 0.8 s more for
+  the morph, and the changes walked off the music.
+- **A GIF from a busy device plays at the right speed.** Missed frames were written
+  with the same delay as the rest, so it ran as many times faster. A GIF of N
+  beats is N beats long by the tempo, not by counted bass hits.
+- **The screen stays on** while music plays or something is being recorded, where
+  the browser allows it.
+- Recording works where the browser writes MP4 and no WebM (Safari). Saved files
+  are kept a minute for Safari to ask about them. Keyframes on the camera's
+  timeline move under a finger. A damaged preset list no longer breaks the panel.
+  TIDY leaves `case` labels and `uint` alone.
 - **Every formula moves an imported model.** The 192 worked out by the processor,
   and DEFORM: VOLUME and COLLAPSE with them, wrote into the shape hidden behind
   the model: it took the colour and stood still. An OBJ with three vertices per

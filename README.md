@@ -221,6 +221,8 @@ src/
   viz-mode.js          — render-mode whitelist (surface / wireframe / points)
   camera.js            — Camera physics, programmer, keyframes
   audio.js             — Web Audio API, FFT, beat detection, live capture
+  tempo.js             — Tempo of the music, by autocorrelation of its onsets
+  keep-awake.js        — The screen stays on while there is something to watch
   dom.js               — Centralised DOM lookups (single source of truth)
   params.js            — Declarative parameter registry (slider + MIDI + presets)
   utils.js             — MIDI controller, ShuffleBag

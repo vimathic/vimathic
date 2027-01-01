@@ -5,6 +5,7 @@
  * https://github.com/vimathic/vimathic
  */
 
+import { TempoTracker } from './tempo.js';
 import { fmt } from './utils.js';
 
 /**
@@ -394,7 +395,7 @@ export class AudioEngine {
 
     // Beat detector
     this.lastBeatTime    = 0;
-    this.BEAT_COOLDOWN   = 190;   // ms — refractory period; sets BPM ceiling
+    this.BEAT_COOLDOWN   = 190;   // ms — refractory period
     // FIX(r11): kept as the near-silence floor and nothing else. It used to be
     // the whole detector — an absolute level a mixed track never drops below —
     // and the relative test in _detectBeat replaced that job.
@@ -414,10 +415,9 @@ export class AudioEngine {
     this.snareEnergy = 0; this.lastSnareTime = 0;
     this.hihatEnergy = 0; this.lastHihatTime = 0;
 
-    // BPM estimator — sliding average of last 8 inter-beat intervals.
-    // Read by CameraSystem for music-synced clip timing.
-    this.bpmHistory   = [];
-    this.lastBeatMs   = 0;
+    // Beats a minute. Read by the Camera Programmer, the clip player's bars, the
+    // AUTO buttons and the beat-synced GIF. 120 until tempo.js has an answer.
+    this.tempo        = new TempoTracker();
     this.estimatedBpm = 120;
 
     // Crossfade state
@@ -1304,6 +1304,7 @@ export class AudioEngine {
       // 25x in power and 19 % of the byte range, so a relative test on bytes
       // cannot be both sensitive to a kick and deaf to a loud passage.
       this._detectBeat(this._energyLinear(20, 140));
+      this._trackTempo(this._now());
       this._detectMultiBandBeats();
       this._updateSeek();
       this.cb.onEQ(this.fftData);
@@ -1345,9 +1346,8 @@ export class AudioEngine {
   /**
    * The clock the analysis half runs on. performance.now() is monotonic;
    * Date.now() steps with the system clock, and a step backwards would stall
-   * the refractory period until the wall clock caught up. _trackBpm already
-   * read performance.now(), so before round 11 the detector's refractory and
-   * its BPM estimate were measured on two different clocks.
+   * the refractory period until the wall clock caught up. The tempo is measured
+   * on the same clock.
    */
   _now() { return typeof performance !== 'undefined' ? performance.now() : Date.now(); }
 
@@ -1572,25 +1572,22 @@ export class AudioEngine {
     if (surging && now - this.lastBeatTime > this.BEAT_COOLDOWN) {
       this.lastBeatTime = now;
       this.beatInt = 1.0;
-      this._trackBpm();
       this.cb.onBeat();
       return true;
     }
     return false;
   }
 
-  _trackBpm() {
-    // Sliding average of last 8 intervals — short enough to follow tempo
-    // changes, long enough to ride out missed beats. Intervals > 2s are
-    // dropped (likely a section break, not a real beat).
-    const now = performance.now();
-    const interval = now - this.lastBeatMs;
-    if (this.lastBeatMs > 0 && interval < 2000) {
-      this.bpmHistory.push(60000 / interval);
-      if (this.bpmHistory.length > 8) this.bpmHistory.shift();
-      this.estimatedBpm = this.bpmHistory.reduce((a, b) => a + b, 0) / this.bpmHistory.length;
-    }
-    this.lastBeatMs = now;
+  /**
+   * The tempo, from the whole spectrum of every frame (tempo.js) and not from the
+   * hits _detectBeat fires on: a bass line hits between the beats too. Until
+   * something has been heard to repeat, estimatedBpm keeps the value it had.
+   */
+  _trackTempo(now) {
+    const playing = this._liveSrc ?? this.audioBuffer;
+    if (playing !== this._tempoOf) { this._tempoOf = playing; this.tempo.reset(); }
+    this.tempo.push(this.fftData, now);
+    if (this.tempo.bpm) this.estimatedBpm = this.tempo.bpm;
   }
 
   _detectMultiBandBeats() {

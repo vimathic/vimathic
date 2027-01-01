@@ -51,7 +51,7 @@ A GIF that loops cleanly is much more satisfying than one that snaps. Beat-sync 
 3. Press **⏺ START RECORDING** — capture starts on the next downbeat
 4. Capture auto-stops after the requested beat count
 
-Works best with steady-tempo music. If beat detection drifts mid-capture, the loop boundary may be off by a frame or two.
+Works best with steady-tempo music, started at least five seconds after the track: by then the tempo is known, and N beats are measured by it. Before that, or where no tempo is heard, the recorder counts bass hits instead.
 
 ### Typical GIF settings
 
@@ -93,9 +93,9 @@ If you need a longer take, record back-to-back 60-second files and concatenate t
 | Chrome / Edge | ✓ | ✓ |
 | Firefox 113+ | ✓ | ✓ |
 | Firefox older | ✗ | ✓ |
-| Safari | ✗ | partial |
+| Safari | ✗ | partial — records MP4 instead |
 
-Safari users: WebM is unreliable. Stick to GIF, or use OBS with the Virtual Camera output instead.
+Where the browser records no WebM, as in most versions of Safari, the same button writes an MP4.
 
 ## Watermark
 

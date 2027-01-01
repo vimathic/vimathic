@@ -7,6 +7,7 @@
 // from becoming a 1500-line monolith.
 
 import { DOM } from '../dom.js';
+import { downloadBlob } from '../download.js';
 import { PARAMS, applyParam } from '../params.js';
 import { clampFov } from '../camera.js';
 import { selectShape } from '../shapes.js';
@@ -1178,10 +1179,7 @@ export const PresetMixin = {
   exportSettings() {
     const state = this.captureState();
     const blob  = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-    const url   = URL.createObjectURL(blob);
-    const a     = document.createElement('a');
-    a.href = url; a.download = `vimathic_state_${Date.now()}.json`; a.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, `vimathic_state_${Date.now()}.json`);
   },
 
   // ── Import: load JSON file → applyState ─────────────────────────────────
@@ -1399,7 +1397,10 @@ export const PresetMixin = {
   },
 
   _loadPresetList() {
-    try { return JSON.parse(localStorage.getItem('vimathic_presets') || '[]'); } catch (_) { return []; }
+    try {
+      const list = JSON.parse(localStorage.getItem('vimathic_presets') || '[]');
+      return Array.isArray(list) ? list.filter(p => p && typeof p.name === 'string') : [];
+    } catch (_) { return []; }
   },
 
   /**
