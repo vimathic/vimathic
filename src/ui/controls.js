@@ -1659,7 +1659,9 @@ export function bindControls(ui) {
   // ── Close any open modal on Escape ────────────────────────────────────────
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    ['shader-editor-overlay','cam-editor-overlay','audio-src-overlay','output-overlay'].forEach(id => {
+    ['shader-editor-overlay','cam-editor-overlay','audio-src-overlay','output-overlay','film-overlay'].forEach(id => {
+      // Escape must not hide a film that goes on being made behind the panel.
+      if (id === 'film-overlay' && ui.film?.running) return;
       document.getElementById(id)?.classList.remove('open');
     });
     // About has more to put away than the .open class — see closeAbout.

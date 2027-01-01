@@ -6,6 +6,8 @@
  */
 
 import { SoundShape } from './sound-shape.js';
+import { FilmMaker } from './film.js';
+import { bindFilmModal } from './ui/film-modal.js';
 import { bindSoundShapeUI } from './ui/sound-shape-ui.js';
 import { AudioEngine }  from './audio.js';
 import { RenderEngine } from './render.js';
@@ -168,6 +170,15 @@ bindSoundShapeUI(ui, sound);
 
 const clip = new ClipPlayer(ui);
 ui.bindClip(clip);
+bindFilmModal(ui, new FilmMaker({ audio, render, mathViz, ui, clip, sound }), {
+  // STOP MOTION would film one still, and a recorder would film the film.
+  release() {
+    if (isFrozen) DOM.btnFreezeFrame.click();
+    if (gifRec.recording || gifRec.encoding || webmRec.recording) return 'Stop the recording first.';
+    output.stopAll();
+    return '';
+  },
+});
 
 // ── Startup state ──────────────────────────────────────────────────────────
 // HTML defaults: shape=pyramid-smooth, color=16 (Amber), mode=wireframe,

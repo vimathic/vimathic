@@ -50,14 +50,15 @@ import path from 'path';
 /**
  * Third-party code that ends up inside dist/index.html.
  *
- * Only these two: src/ imports `three` (plus several of its examples/jsm
- * modules) and `gif.js` (plus its worker, as a ?raw string). micromark and
+ * Only these four: src/ imports `three` (plus several of its examples/jsm
+ * modules), `gif.js` (plus its worker, as a ?raw string), and the two muxers of
+ * src/film.js, `mp4-muxer` and `webm-muxer`. micromark and
  * micromark-extension-gfm-table are build-time only — the docs plugin renders
  * markdown with them and none of their code reaches the bundle — so they are
  * deliberately absent. tests/build-licenses.test.js checks this list against
  * what src/ actually imports, rather than trusting this comment.
  */
-export const BUNDLED_DEPS = ['three', 'gif.js'];
+export const BUNDLED_DEPS = ['three', 'gif.js', 'mp4-muxer', 'webm-muxer'];
 
 const MIT_MARK = 'Permission is hereby granted';
 

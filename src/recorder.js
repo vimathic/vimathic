@@ -101,7 +101,7 @@ export function gifFramePlan(fps, capMs) {
   return { frameDelay, frames: Math.max(1, Math.round(capMs / frameDelay)) };
 }
 
-function makeScratchCanvas(w, h) {
+export function makeScratchCanvas(w, h) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   return c;
@@ -150,7 +150,7 @@ function coverRect(srcW, srcH, dstW, dstH) {
  * @param {number} canvasWidth   — drives horizontal (right-edge) position
  * @param {number} canvasHeight  — drives font size + vertical position
  */
-function drawWatermark(ctx, canvasWidth, canvasHeight) {
+export function drawWatermark(ctx, canvasWidth, canvasHeight) {
   // Half the old footprint: ~2.25% of height (was 4.5%). Clamped at 9px so
   // it doesn't vanish on small/extreme aspect ratios.
   const fontSize = Math.max(9, Math.round(canvasHeight * 0.0225));

@@ -667,6 +667,28 @@
     .as-note{font-size:7px;color:#334;font-family:monospace;line-height:1.6;
       background:rgba(0,0,0,.4);padding:6px 10px;border-radius:5px;border-left:2px solid #1a2a1a;margin-top:6px}
 
+    /* ── Film modal ───────────────────────────────────────────────────────── */
+    #film-overlay{position:fixed;inset:0;z-index:870;display:flex;align-items:center;
+      justify-content:center;background:rgba(0,0,0,.9);backdrop-filter:blur(8px);
+      opacity:0;pointer-events:none;transition:opacity .25s}
+    #film-overlay.open{opacity:1;pointer-events:auto}
+    #film-box{background:rgba(4,4,22,.99);border:1px solid rgba(255,58,122,.35);border-radius:14px;
+      width:min(460px,94vw);max-height:94vh;overflow-y:auto}
+    #film-head{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid rgba(255,58,122,.15)}
+    #film-head h3{margin:0;font-family:var(--display);font-size:11px;color:var(--accent);letter-spacing:2px}
+    #film-close{background:none;border:none;color:#889;font-size:15px;width:auto;margin:0;padding:4px 8px}
+    #film-form,#film-work{padding:14px 18px;display:flex;flex-direction:column;gap:11px;font-family:monospace;font-size:11px;color:#9aa}
+    #film-form[hidden],#film-work[hidden],#film-rights[hidden]{display:none}
+    #film-form .film-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    #film-form select,#film-form input[type=text]{width:230px;max-width:60%;padding:7px 8px;font-size:11px;box-sizing:border-box;
+      background:#0a0a1a;color:#ddd;border:1px solid rgba(255,58,122,.35);border-radius:6px;font-family:monospace}
+    #film-note,#film-rights{font-size:10px;line-height:1.5;color:#889}
+    #film-preview{width:100%;max-height:46vh;object-fit:contain;background:#000;border-radius:8px}
+    #film-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+    #film-bar>div{height:100%;width:0;background:var(--green)}
+    #film-msg{min-height:16px;font-size:11px}
+    #film-msg.err{color:#f77} #film-msg.ok{color:var(--green)}
+
     /* ── Output modal ─────────────────────────────────────────────────────── */
     #output-overlay{position:fixed;inset:0;z-index:860;display:flex;align-items:center;
       justify-content:center;background:rgba(0,0,0,.88);backdrop-filter:blur(8px);
@@ -939,11 +961,13 @@
 #shader-editor-overlay,
 #audio-src-overlay,
 #output-overlay,
+#film-overlay,
 #cam-editor-overlay      { visibility:hidden;  transition:opacity .25s, visibility 0s .25s; }
 #about-overlay.open,
 #shader-editor-overlay.open,
 #audio-src-overlay.open,
 #output-overlay.open,
+#film-overlay.open,
 #cam-editor-overlay.open { visibility:visible; transition:opacity .25s, visibility 0s 0s; }
   </style>
 </head>
@@ -1711,6 +1735,7 @@
       <button id="btn-clip-skip" class="clip-tbtn clip-skip" title="Skip to next">⏭</button>
       <button id="btn-clip-stop" class="clip-tbtn" disabled>■ STOP</button>
     </div>
+    <button id="btn-film" title="Make a video of these steps, frame by frame, with the music">🎬 FILM</button>
     <!-- Countdown progress bar -->
     <div style="height:3px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden;margin-top:5px">
       <div id="clip-progress" style="height:100%;width:0%;background:rgba(0,255,180,.7);
@@ -1976,6 +2001,49 @@
 </div>
 
 <!-- Output Modal -->
+<div id="film-overlay" role="dialog" aria-modal="true" aria-labelledby="film-title">
+  <div id="film-box">
+    <div id="film-head"><h3 id="film-title">🎬 FILM</h3><button id="film-close" aria-label="Close">✕</button></div>
+    <div id="film-form">
+      <div class="film-row"><label for="film-what">What to film</label>
+        <select id="film-what">
+          <option value="clip">Clip Player steps</option>
+          <option value="look">The look on screen</option>
+        </select></div>
+      <div class="film-row"><label for="film-size">Picture</label>
+        <select id="film-size">
+          <option value="1080p" selected>1920×1080 (YouTube)</option>
+          <option value="720p">1280×720 (faster)</option>
+          <option value="vertical">1080×1920 (Reels, TikTok)</option>
+          <option value="square">1080×1080 (square)</option>
+        </select></div>
+      <div class="film-row"><label for="film-fps">Frames a second</label>
+        <select id="film-fps"><option value="30" selected>30</option><option value="60">60 (twice as long to make)</option></select></div>
+      <div class="film-row"><label for="film-start">Start in the track</label>
+        <input id="film-start" type="text" inputmode="text" value="0:00" aria-describedby="film-note"></div>
+      <div class="film-row"><label for="film-length">Length</label>
+        <select id="film-length">
+          <option value="steps">All steps once</option>
+          <option value="15">15 seconds</option>
+          <option value="30">30 seconds</option>
+          <option value="60" selected>1 minute</option>
+          <option value="track">To the end of the track</option>
+        </select></div>
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+        <input type="checkbox" id="film-music" class="neon"><span>Add the music</span></label>
+      <div id="film-rights">With the music in it, the film is also a copy of the track. Share it only if you have the right to that track.</div>
+      <div id="film-note"></div>
+      <button id="film-go" data-autofocus>🎬 MAKE THE FILM</button>
+    </div>
+    <div id="film-work" hidden>
+      <canvas id="film-preview" width="640" height="360"></canvas>
+      <div id="film-bar"><div></div></div>
+      <div id="film-eta"></div>
+      <button id="film-cancel">CANCEL</button>
+    </div>
+    <div style="padding:0 18px 14px;font-family:monospace"><div id="film-msg" role="status" aria-live="polite"></div></div>
+  </div>
+</div>
 <div id="output-overlay" role="dialog" aria-modal="true" aria-labelledby="out-title">
   <div id="output-box">
     <div id="out-header">

@@ -266,9 +266,10 @@ export class UIController {
       stopBtn.disabled = !playing;
     };
 
-    const _startClip = () => {
+    /** Steps from the saved presets and this panel's hold time. Returns how many. */
+    this.prepareClip = () => {
       const presets = this._loadPresetList();
-      if (!presets.length) { this._showToast('⚠ No presets saved yet', true); return; }
+      if (!presets.length) return 0;
       // One hold for both branches. Bars mode ignores it — but the user can
       // click ⏱ SEC while the clip is playing, and _setMode does not rebuild
       // the steps, so the sentinel 0 this used to pass in bars mode became the
@@ -277,6 +278,10 @@ export class UIController {
       const holdMs = Math.max(500, (+holdInput.value || 5) * 1000);
       if (clip.barsMode) clip.barsCount = +barsInput?.value || 8;
       clip.buildFromPresets(holdMs);
+      return presets.length;
+    };
+    const _startClip = () => {
+      if (!this.prepareClip()) { this._showToast('⚠ No presets saved yet', true); return; }
       clip.play();
       // If "sync with music" is on and audio isn't playing yet, kick it off
       // so the visual sequence and the music start together.

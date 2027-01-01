@@ -31,7 +31,9 @@
     "gif.js": "^0.2.0",
     "micromark": "^4.0.2",
     "micromark-extension-gfm-table": "^2.1.1",
-    "three": "^0.169.0"
+    "mp4-muxer": "^5.2.2",
+    "three": "^0.169.0",
+    "webm-muxer": "^5.1.4"
   },
   "devDependencies": {
     "@playwright/test": "^1.46.0",
