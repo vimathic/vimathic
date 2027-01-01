@@ -71,7 +71,7 @@ test.describe('The formula slot\'s keys', () => {
     await dragWith(page, 'y', 300);
 
     // 600 px is the whole 0 – 1, so 300 px from rest is the middle.
-    await expect.poll(() => numberOf(page, '#shader-k0'), { timeout: 5_000 }).toBeCloseTo(0.5, 1);
+    await expect.poll(() => numberOf(page, '#shader-k0')).toBeCloseTo(0.5, 1);
     const slider = await numberOf(page, '#shader-k0');
     const badge  = await numberOf(page, '#k0v');
     expect(Math.abs(badge - slider), `the badge reads ${badge} beside a slider at ${slider}`).toBeLessThanOrEqual(0.005 + 1e-9);
@@ -91,7 +91,7 @@ test.describe('The formula slot\'s keys', () => {
     await expect(page.locator('#shader-k0')).toBeHidden();
 
     await dragWith(page, 'b', -150, { x: 500 });
-    await expect.poll(() => numberOf(page, '#formula-detail'), { timeout: 5_000 }).toBeCloseTo(0.25, 1);
+    await expect.poll(() => numberOf(page, '#formula-detail')).toBeCloseTo(0.25, 1);
     expect(await numberOf(page, '#fdv')).toBeCloseTo(0.25, 1);
 
     await dragWith(page, 'y', 300);
@@ -114,7 +114,7 @@ test.describe('The formula slot\'s keys', () => {
     await page.mouse.wheel(150, 0);
     await page.keyboard.up('n');
 
-    await expect.poll(() => numberOf(page, '#formula-phase'), { timeout: 5_000 }).toBeCloseTo(0.25, 1);
+    await expect.poll(() => numberOf(page, '#formula-phase')).toBeCloseTo(0.25, 1);
     expect(await numberOf(page, '#fpv')).toBeCloseTo(0.25, 1);
   });
 });
@@ -158,7 +158,7 @@ test.describe('The keys right after a pick or a slider drag', () => {
 
     await dragWith(page, 'y', 300);
 
-    await expect.poll(() => numberOf(page, '#shader-k0'), { timeout: 5_000 }).toBeCloseTo(0.5, 1);
+    await expect.poll(() => numberOf(page, '#shader-k0')).toBeCloseTo(0.5, 1);
     expect(await focusOf(page), 'the test clicked something — the picker is no longer focused')
       .toMatchObject({ picker: true });
     expect(errors, errors.join(' | ')).toEqual([]);
@@ -185,7 +185,7 @@ test.describe('The keys right after a pick or a slider drag', () => {
 
     await dragWith(page, 'h', 300);
 
-    await expect.poll(() => numberOf(page, '#shader-k2'), { timeout: 5_000 }).toBeCloseTo(0.5, 1);
+    await expect.poll(() => numberOf(page, '#shader-k2')).toBeCloseTo(0.5, 1);
     expect(await numberOf(page, '#shader-k0'), 'H moved the focused slider as well').toBe(k0);
     expect(await focusOf(page)).toMatchObject({ id: 'shader-k0' });
   });
@@ -236,7 +236,7 @@ test.describe('The keys right after a pick or a slider drag', () => {
     await expect(wrap, 'precondition: a click on the field reopened the list').toHaveClass(/\bopen\b/);
     await page.keyboard.press('ArrowDown');
     expect(await taken()).toEqual({ ArrowDown: true });
-    await expect.poll(() => page.locator('#gpu-sel').inputValue(), { timeout: 5_000 }).toBe('1');
+    await expect.poll(() => page.locator('#gpu-sel').inputValue()).toBe('1');
     await expect(wrap.locator('.srch-opt.active'), 'the open list does not follow the step').toHaveAttribute('data-value', '1');
 
     expect(errors, errors.join(' | ')).toEqual([]);
@@ -306,14 +306,14 @@ test.describe('The wheel under a held key', () => {
     await page.mouse.wheel(0, -300);          // a plain vertical wheel: up is more
     await page.keyboard.up('y');
 
-    await expect.poll(() => numberOf(page, '#shader-k0'), { timeout: 5_000 }).toBeCloseTo(0.5, 1);
+    await expect.poll(() => numberOf(page, '#shader-k0')).toBeCloseTo(0.5, 1);
     await page.waitForTimeout(300);           // a zoom lands on the next orbit update
     const held = await cameraDistance(page);
     expect(Math.abs(held - before), `the camera moved from ${before} to ${held} under the knob's wheel`).toBeLessThan(1e-3);
 
     // control — the same notch with no key held is the camera's.
     await page.mouse.wheel(0, -300);
-    await expect.poll(() => cameraDistance(page), { timeout: 5_000 }).toBeLessThan(held - 0.05);
+    await expect.poll(() => cameraDistance(page)).toBeLessThan(held - 0.05);
     expect(await numberOf(page, '#shader-k0'), 'a wheel with no key held turned the knob').toBeCloseTo(0.5, 1);
   });
 });
