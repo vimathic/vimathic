@@ -29,7 +29,7 @@ test.beforeEach(async ({ page }) => {
 test.describe('AUTO colour', () => {
   test('sits beside the palette dropdown and changes it the moment it is armed', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
 
     // #color-sel itself is display:none from load: makeDropdown() (bottom of
     // index.html) hides it inside a .srch-wrap combobox and drives it from a
@@ -96,7 +96,7 @@ test.describe('AUTO colour', () => {
 test.describe('AUTO material', () => {
   test('hidden with its dropdown in WIRE, live in SURF', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
 
     const sel = page.locator('#surface-material-sel');
     const btn = page.locator('#surface-material-auto');
@@ -124,7 +124,7 @@ test.describe('AUTO material', () => {
 
   test('RESET ALL disarms both toggles', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
 
     await page.locator('#mode-surface').click();
     await page.locator('#color-auto').click();

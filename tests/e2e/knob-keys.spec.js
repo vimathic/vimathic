@@ -62,7 +62,7 @@ test.describe('The formula slot\'s keys', () => {
     const errors = [];
     page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
 
     await pick(page, '0');                                     // 1. Bass Reactive Waves
     await expect(page.locator('#shader-k0')).toBeVisible();    // precondition: the knobs are the slot's bank
@@ -85,7 +85,7 @@ test.describe('The formula slot\'s keys', () => {
     const errors = [];
     page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     // Boot is differentialEqs/pendulumNonLinear, a CPU formula: the pair is up.
     await expect(page.locator('#formula-detail')).toBeVisible();
     await expect(page.locator('#shader-k0')).toBeHidden();
@@ -107,7 +107,7 @@ test.describe('The formula slot\'s keys', () => {
     // The wheel path, for the two-finger swipe and the plain mouse wheel: the
     // same 600-units-per-sweep rule, and the event is taken from the page.
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     await page.mouse.move(300, 300);
 
     await page.keyboard.down('n');
@@ -143,7 +143,7 @@ test.describe('The keys right after a pick or a slider drag', () => {
     const errors = [];
     page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
 
     // The real widget, the way an operator picks: click the field, click the
     // option. The option's mousedown calls preventDefault, which is what keeps
@@ -166,7 +166,7 @@ test.describe('The keys right after a pick or a slider drag', () => {
 
   test('after a mouse drag on Shader Knob 1\'s own slider, H plays Knob 3 with the slider still focused', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     await pick(page, '0');
     const slider = page.locator('#shader-k0');
     await expect(slider).toBeVisible();
@@ -204,7 +204,7 @@ test.describe('The keys right after a pick or a slider drag', () => {
     // a dialog from opening; it is not what this test measures.
     page.on('filechooser', () => {});
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     await page.evaluate(() => {
       window.__keys = [];
       window.addEventListener('keydown', e => { window.__keys.push({ key: e.key, prevented: e.defaultPrevented }); });
@@ -252,7 +252,7 @@ test.describe('A key event with no key', () => {
     const errors = [];
     page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     await page.evaluate(() => {
       for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(new Event(type, { bubbles: true }));
     });
@@ -288,7 +288,7 @@ test.describe('The wheel under a held key', () => {
 
   test('on a numbered shader, Y and the wheel over the picture turn Knob 1 and leave the camera alone; with no key the wheel zooms', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     // RESET ALL parks the camera at a fixed spot with auto-rotate OFF, so the
     // distance moves only when something zooms it.
     await page.$eval('#btn-reset-all', b => b.click());
@@ -337,7 +337,7 @@ test.describe('The tap keys that moved', () => {
       }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
     });
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     await page.waitForFunction(() => window.__hintLog.includes(true) && window.__hintLog.at(-1) === false,
       null, { timeout: 15_000 });
 

@@ -62,7 +62,7 @@ test.describe('STARS', () => {
     page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
 
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
 
     const btn = page.locator('#btn-toggle-stars');
     await expect(btn).toBeVisible();
@@ -86,7 +86,7 @@ test.describe('STARS', () => {
     // Boot restore runs after bindControls and goes through applyState, which
     // paints the button through ui.setStars — so it comes up reading OFF.
     await page.reload();
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     // The boot restore lands after the rest of the boot, which on a GPU-less CI
     // runner takes ~20 s; the 5 s that is plenty here is the same factor short
     // there, which is why playwright.config.js scales its own expect budget.
@@ -103,7 +103,7 @@ test.describe('STARS', () => {
     // Without this the reload case above passes just as well against a build
     // that always boots with the button dimmed.
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     const btn = page.locator('#btn-toggle-stars');
     // Give the boot restore and the first autosave tick time to run.
     await page.waitForTimeout(1_500);
@@ -140,7 +140,7 @@ test.describe('FPS row geometry', () => {
     test(`STOP MOTION, STARS and TOGGLE GRID fit the row at ${width}x${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await page.goto('/');
-      await expect(page.locator('canvas')).toBeVisible();
+      await expect(page.locator('body > canvas')).toBeVisible();
 
       // ADVANCED open, the way an operator opens it, so the panel scrolls at
       // both sizes: the narrowest row a real browser gives at this width.
@@ -181,7 +181,7 @@ test.describe('FPS row on a phone', () => {
     // Their inline 8px font and padding beat the mobile button rule, so they
     // were 17-19 px tall; index.html's media query gives them a min-height.
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     const g = await rowGeometry(page);
     for (const id of TEXT_BUTTONS) {
       expect(g.heights[id], `#${id} is ${g.heights[id]} px tall — too small to tap`).toBeGreaterThanOrEqual(32);

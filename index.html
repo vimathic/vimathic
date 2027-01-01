@@ -194,6 +194,18 @@
     .ios-switch:checked::after{transform:translateX(18px)}
     .ios-switch:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
     body.nightly .ios-switch::after{background:#b9b9c4}
+    /* Original wears its own: flat and square like the buttons beside it, pink at
+       rest and green when on. */
+    .controls-panel:not(.sk) .engine-row{margin:7px 0 2px;min-height:22px}
+    .controls-panel:not(.sk) .engine-row #engine-name{font-size:10px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:var(--accent)}
+    body.sound-on .controls-panel:not(.sk) .engine-row #engine-name{color:var(--green)}
+    .controls-panel:not(.sk) .ios-switch{width:46px;height:17px;border-radius:6px;box-sizing:border-box;
+      background:rgba(255,58,122,.11);border:1px solid rgba(255,58,122,.38)}
+    .controls-panel:not(.sk) .ios-switch::after{top:2px;left:2px;width:18px;height:11px;border-radius:3px;
+      background:var(--accent);box-shadow:0 0 6px rgba(255,58,122,.6)}
+    .controls-panel:not(.sk) .ios-switch:checked{background:rgba(0,255,170,.11);border-color:var(--green)}
+    .controls-panel:not(.sk) .ios-switch:checked::after{transform:translateX(22px);background:var(--green);box-shadow:0 0 6px rgba(0,255,170,.6)}
+    body.nightly .controls-panel:not(.sk) .ios-switch::after{box-shadow:none}
     @media(prefers-reduced-motion:reduce){.ios-switch,.ios-switch::after{transition:none}}
     /* ── Controls panel ───────────────────────────────────────────────────── */
     .controls-panel{position:absolute;bottom:14px;right:14px;background:var(--panel);
@@ -976,6 +988,223 @@
 #about-box, #shader-editor-box, #audio-src-box, #output-box, #film-box, #cam-editor-box { max-height:96%; }
 #audio-src-box, #output-box { overflow-y:auto; overscroll-behavior:contain; }
 #as-header, #out-header, #film-head { position:sticky; top:0; z-index:2; background:rgb(4,4,22); }
+
+/* ── Panel skins: Golden ──────────────────────────────────────────────────────
+   Everything under .sk is for the skins of src/ui/panel-skin.js; without that
+   class the panel is Original, as written above.
+   One line runs through the whole panel at 38.2 % of its width: names stand to
+   the left of it, controls to the right. That is the golden section, and the same
+   ratio sizes the pairs inside a row (palette : AUTO, PLAY : its neighbours,
+   RESET CAMERA : RESET ALL). Gaps are 3 5 8 13 21, text is 12 and 13 with one word
+   at 21. Two colours carry meaning and nothing else wears them: green is what is
+   on, pink is how much. Everything at rest is grey.
+   Order follows the work: sound, what draws, the figure, its look, the scene. */
+#controls-panel.sk{--ink:#e7e8f3;--ink2:#a4a7c3;--line:#2c2e4a;--well:#0f1024;--row:32px;--lvl:26px;--gold:38.2%;
+  font-family:var(--display);font-size:13px;color:var(--ink);border-color:var(--line);scrollbar-color:var(--line) transparent}
+body.nightly #controls-panel.sk{--ink:#9d9fb0;--ink2:#7d8098;--line:#20223a;--well:#0a0b1a}
+#controls-panel.sk:not(.collapsed){width:330px}
+#controls-panel.sk .ctrl-body{padding:0 13px 13px}
+#controls-panel.sk #panel-skin-row{margin-top:5px!important}
+#controls-panel.sk .ctrl-header{z-index:5}
+#controls-panel.sk:not(.collapsed) .ctrl-header{background:#050514}
+#controls-panel.sk .ctrl-header h3{font-size:12px;letter-spacing:3px}
+
+/* headings */
+#controls-panel.sk .sec,
+#controls-panel.sk details.adv-section>summary,
+#controls-panel.sk details.adv-sub>summary{display:flex;align-items:center;gap:0;min-height:21px;margin:13px 0 5px;padding:8px 0 0;
+  border:0;border-top:1px solid var(--line);color:var(--ink);font-size:13px;font-weight:600;letter-spacing:.2px;text-transform:none}
+#controls-panel.sk .sec:hover,#controls-panel.sk summary:hover{color:#fff}
+#controls-panel.sk .sec .sec-arrow,
+#controls-panel.sk details.adv-section>summary::before,
+#controls-panel.sk details.adv-sub>summary::before{order:2;margin-left:auto;width:13px;text-align:center;font-size:11px;color:var(--ink2)}
+#controls-panel.sk .sec:not(.expanded){color:var(--ink2);margin-bottom:0}
+#controls-panel.sk details.adv-sub{margin:0}
+#controls-panel.sk .pl-wrap+.engine-row{border-top:1px solid var(--line)}
+
+/* a row: the name, then what it sets */
+#controls-panel.sk .cg{display:grid;grid-template-columns:var(--gold) minmax(0,1fr);align-items:center;min-height:var(--row);margin:0 0 5px}
+#controls-panel.sk .cg>label{display:contents;font-size:12px;color:var(--ink2);letter-spacing:0}
+#controls-panel.sk .cg:has(>input[type=range]){grid-template-columns:var(--gold) minmax(0,1fr) 45px;min-height:var(--lvl);margin:0}
+#controls-panel.sk .cg>input[type=range]{order:1}
+#controls-panel.sk .cg>label>.vd,#controls-panel.sk .cg>label>input{order:2}
+#controls-panel.sk .vd{margin:0;padding:0;background:none;text-align:right;font:12px var(--mono);font-variant-numeric:tabular-nums;color:var(--accent)}
+#controls-panel.sk .cg>label>input{position:relative;z-index:1;width:100%!important;box-sizing:border-box;min-width:45px}
+#controls-panel.sk #btn-transp-bg:not([style*="--green"]){color:var(--ink)!important;border-color:var(--line)!important}
+#controls-panel.sk .cg>div[id$="-desc"]{grid-column:1/-1;padding:3px 0 0}
+#controls-panel.sk .hint,#controls-panel.sk div[id$="-desc"],#controls-panel.sk #snd-about,#controls-panel.sk .out-note{
+  font:11px/1.45 var(--display);color:var(--ink2);min-height:0;letter-spacing:0}
+#controls-panel.sk div[id$="-desc"]:empty{display:none}
+#controls-panel.sk .hint{margin:5px 0}#controls-panel.sk .hint b{font:11px var(--mono);color:var(--ink)}
+#controls-panel.sk .out-note{margin:8px 0 0;padding:0;border:0;background:none}
+#controls-panel.sk #snd-about{margin:5px 0 8px!important}
+#controls-panel.sk #snd-note{font:12px var(--mono);color:var(--green);min-height:16px}
+#controls-panel.sk .check{display:flex;align-items:center;gap:8px;min-height:var(--row);color:var(--ink2);font-size:12px;cursor:pointer;user-select:none}
+
+/* lists */
+#controls-panel.sk select,#controls-panel.sk .srch-input,#controls-panel.sk input:not([type]),#controls-panel.sk input[type=number]{
+  height:var(--row);padding:0 8px;background:var(--well)!important;color:var(--ink)!important;
+  border:1px solid var(--line)!important;border-radius:8px;font:12px var(--display);box-sizing:border-box;text-align:left}
+#controls-panel.sk select{width:100%}
+#controls-panel.sk .srch-input{padding:0 15px 0 7px;text-overflow:ellipsis}
+#controls-panel.sk .cg-row .srch-drop{width:calc(100% * 1.618 + 5px)}
+#controls-panel.sk .srch-input::placeholder{color:var(--ink);opacity:1}
+#controls-panel.sk .srch-arrow{width:17px;min-height:0;border:0;background:none;padding:0;color:var(--ink2)}
+#controls-panel.sk .srch-drop{background:var(--well);border:1px solid var(--line)}
+#controls-panel.sk .srch-drop .srch-opt{font:12px var(--display);color:var(--ink);padding:8px}
+#controls-panel.sk .srch-drop .srch-group{font:600 11px var(--display);color:var(--ink2);letter-spacing:0;border-color:var(--line)}
+#controls-panel.sk .srch-opt:hover{background:var(--line)}#controls-panel.sk .srch-opt.active{background:none;color:var(--green)}
+#controls-panel.sk .cg-row{gap:5px}
+#controls-panel.sk .cg-row>.autobtn{flex:0 0 var(--gold)}
+#controls-panel.sk #volume-formula-wrap{padding-left:var(--gold);margin:0 0 5px}
+
+/* levels */
+#controls-panel.sk input[type=range]{height:21px;margin:0;background:none;overflow:visible;--fill:linear-gradient(90deg,var(--accent) var(--val,50%),var(--line) var(--val,50%))}
+#controls-panel.sk input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:var(--fill)}
+#controls-panel.sk input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:var(--fill)}
+#controls-panel.sk input[type=range]::-webkit-slider-thumb{width:13px;height:13px;margin-top:-5px;background:var(--ink);box-shadow:none;transition:none}
+#controls-panel.sk input[type=range]::-moz-range-thumb{width:13px;height:13px;background:var(--ink)}
+
+/* buttons: at rest they are all equal and quiet */
+#controls-panel.sk button{min-height:var(--row);margin:0;padding:0 8px;background:var(--well);border:1px solid var(--line);border-radius:8px;
+  color:var(--ink);font:600 11px var(--display);letter-spacing:.4px;white-space:nowrap}
+#controls-panel.sk button:hover:not(:disabled){background:var(--line);box-shadow:none;transform:none}
+#controls-panel.sk button:disabled{opacity:.4;filter:none}
+#controls-panel.sk button:focus-visible,#controls-panel.sk select:focus-visible,#controls-panel.sk summary:focus-visible,
+#controls-panel.sk input:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+#controls-panel.sk button.active,
+#controls-panel.sk #btn-toggle-stars:not([style*="0.45"]),#controls-panel.sk #btn-toggle-grid:not([style*="0.45"]){
+  background:color-mix(in srgb,var(--green) 14%,var(--well));border-color:var(--green);color:var(--green)}
+/* one of several: a single frame, not several buttons */
+#controls-panel.sk .mode-btns{gap:0!important;margin:0 0 5px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--well)}
+#controls-panel.sk .mode-btns>button{flex:1;min-width:0;border:0;border-radius:0;color:var(--ink2);background:none}
+#controls-panel.sk .mode-btns>button+button{border-left:1px solid var(--line)}
+#controls-panel.sk .mode-btns>button.active{color:var(--green);background:color-mix(in srgb,var(--green) 14%,var(--well));box-shadow:inset 0 -2px var(--green)}
+#controls-panel.sk .chips{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#controls-panel.sk .chips button{opacity:1!important}
+#controls-panel.sk .golden{display:grid!important;grid-template-columns:61.8fr 38.2fr;gap:5px;margin-top:5px}
+
+/* sound: the one filled button of the panel */
+#controls-panel.sk .seek-wrap{margin:5px 0 8px}
+#controls-panel.sk .seek-fill{background:var(--accent)}
+#controls-panel.sk .seek-times{margin-top:5px;font:11px var(--mono);color:var(--ink2)}
+#controls-panel.sk .transport{gap:5px;margin:0}
+#controls-panel.sk .transport .tbtn{flex:1;min-height:44px;font-size:15px}
+#controls-panel.sk .transport .play-btn{flex:3.236;min-height:44px;font-size:13px;letter-spacing:1px;background:var(--green);border-color:var(--green);color:#03150f}
+#controls-panel.sk .transport .play-btn:hover{background:var(--green);filter:brightness(1.1)}
+#controls-panel.sk .transport .play-btn.playing{background:var(--well);border-color:var(--line);color:var(--ink);animation:none;filter:none}
+#controls-panel.sk .pl-wrap{margin:0;background:var(--well);border-color:var(--line);border-radius:8px}
+#controls-panel.sk .pl-head{padding:0 8px;min-height:26px;background:none;border-color:var(--line)}
+#controls-panel.sk .pl-head span{font-size:11px;color:var(--ink2);letter-spacing:0}
+#controls-panel.sk .pl-clear{min-height:26px;padding:0;border:0;background:none;color:var(--ink2)}
+#controls-panel.sk .pl-item{min-height:var(--row);padding:0 8px;box-sizing:border-box;font-size:13px;color:var(--ink);border:0}
+#controls-panel.sk .pl-item.active{background:none;color:var(--green)}
+#controls-panel.sk .pl-num{font:11px var(--mono);color:var(--ink2)}
+#controls-panel.sk .pl-empty{font-size:12px;color:var(--ink2)}
+#controls-panel.sk .pl-drop{padding:8px;font-size:11px;color:var(--ink2);border-color:var(--line)}
+
+/* who draws: the largest word, because everything under it depends on it */
+#controls-panel.sk .engine-row{margin:13px 0 0;padding:8px 0 0}
+#controls-panel.sk .engine-row #engine-name{font-size:21px;letter-spacing:0;color:var(--ink)}
+body.sound-on #controls-panel.sk .engine-row #engine-name{color:var(--green)}
+#controls-panel.sk .engine-row~.sec.snd-only,#controls-panel.sk .engine-row~.sec.xp{margin-top:5px;border:0;padding-top:0}
+
+/* advanced */
+#controls-panel.sk #preset-name{flex:1;min-width:0}
+#controls-panel.sk #btn-preset-save{width:auto}
+#controls-panel.sk #preset-list-wrap{margin:5px 0;padding:0;border:0;background:none}
+#controls-panel.sk #preset-list>div{min-height:var(--row);padding:3px 0!important;border:0!important;gap:5px!important}
+#controls-panel.sk #preset-list .preset-load-btn{background:var(--well)!important;border-color:var(--line)!important;color:var(--ink)!important;border-radius:8px!important;font:12px var(--display)!important;letter-spacing:0;padding:0 8px!important}
+#controls-panel.sk #preset-list input[type=number]{width:58px}
+#controls-panel.sk #preset-list button:last-child,#controls-panel.sk #midi-mapping-list button:last-child:not(:first-of-type){border-color:transparent!important;background:none!important}
+#controls-panel.sk .clip-row{gap:5px;margin:5px 0}
+#controls-panel.sk .clip-row .clip-tbtn{min-height:var(--row)}
+#controls-panel.sk .clip-row .clip-tbtn{background:var(--well)!important;border-color:var(--line)!important;color:var(--ink)}
+#controls-panel.sk .clip-row #btn-clip-play{flex-grow:1.618;color:var(--green)}
+#controls-panel.sk .lab{gap:0!important;grid-template-columns:var(--gold) minmax(0,1fr);align-items:center;min-height:var(--row);margin-bottom:5px;color:var(--ink2);font-size:12px}
+#controls-panel.sk .lab:not([style*="none"]){display:grid!important}
+#controls-panel.sk .lab input,#controls-panel.sk .lab select{width:100%!important}
+#controls-panel.sk .adv-section div[style*="display: flex"],#controls-panel.sk .adv-section div[style*="display:flex"]{gap:5px!important;margin:0 0 5px}
+#controls-panel.sk #midi-mapping-list button{min-height:26px;background:var(--well)!important;border-color:var(--line)!important;border-radius:8px!important;color:var(--ink)!important}
+#controls-panel.sk #midi-mapping-list span{font:11px var(--mono)!important;color:var(--ink2)!important}
+#controls-panel.sk #clip-status,#controls-panel.sk #output-status,#controls-panel.sk #midi-learn-status,#controls-panel.sk #model-info{font:11px var(--display);color:var(--ink2)}
+#controls-panel.sk #model-drop-zone{padding:13px;border:1px dashed var(--ink2);border-radius:8px;color:var(--ink);font-size:12px}
+#controls-panel.sk #model-drop-zone div+div{font-size:11px;color:var(--ink2);margin-top:3px}
+
+#controls-panel.sk input.neon{border-color:var(--ink2);background:var(--well)}
+#controls-panel.sk input.neon:checked{background:var(--green);border-color:var(--green);box-shadow:none}
+#controls-panel.sk input.neon:checked::after{border-color:#03150f}
+#controls-panel.sk input.neon:hover{box-shadow:none;border-color:var(--ink)}
+#controls-panel.sk .panel-handle{position:absolute;top:5px;left:50%;margin:0 0 0 -18px;background:var(--line)}
+
+/* foot */
+#controls-panel.sk .eq-fps-row{margin:13px 0 0;padding-top:8px;border-top:1px solid var(--line);color:var(--ink2);font:11px var(--mono)}
+#controls-panel.sk #fps-inline{padding:0;border:0;background:none;font:inherit;color:inherit}
+#controls-panel.sk #fps-inline br{display:none}#controls-panel.sk #fps-inline #fps{margin-left:5px;color:var(--ink)}
+#controls-panel.sk #btn-about{width:26px;height:26px;min-height:26px;padding:0;border-radius:50%;font:italic 700 13px Georgia,serif}
+
+@media(max-width:768px){
+  #controls-panel.sk:not(.collapsed){width:auto}
+  #controls-panel.sk{--row:44px;--lvl:40px}
+  #controls-panel.sk button{font-size:12px}
+  #controls-panel.sk .cg>label,#controls-panel.sk .check,#controls-panel.sk select,#controls-panel.sk .srch-input{font-size:13px}
+  #controls-panel.sk input[type=range]{height:34px;margin:0}
+  #controls-panel.sk input[type=range]::-webkit-slider-thumb{width:21px;height:21px;margin-top:-9px}
+  #controls-panel.sk .transport button{min-height:55px!important}
+  #controls-panel.sk #btn-about{width:34px;height:34px}
+}
+#controls-panel.sk #shader-knobs-wrap>.xp:not(.cg){display:none}
+#controls-panel.sk #shader-knobs-wrap::after{content:'In your own shader: uK0…uK3';display:block;margin:3px 0 5px;font-size:11px;color:var(--ink2)}
+
+/* ── Panel skins: Glass ──────────────────────────────────────────────────────
+   For those who look at the picture and not at the panel: it shows through, and
+   the panel has no colour of its own. A level is a bar that fills, with its name
+   and number inside, so a row is one thing to read and one wide thing to drag. */
+#controls-panel.glass{--ink:#fff;--ink2:rgba(255,255,255,.76);--line:rgba(255,255,255,.17);--well:rgba(255,255,255,.08);
+  --on:#fff;--lvl:30px;--accent:#fff;--accent2:#fff;--green:#fff;
+  background:rgba(12,12,18,.76);-webkit-backdrop-filter:blur(24px) saturate(1.5);backdrop-filter:blur(24px) saturate(1.5)}
+body.nightly #controls-panel.glass{--ink:#a9a9b2;--ink2:#8a8a94;--line:rgba(255,255,255,.1);--well:rgba(255,255,255,.05);--on:#9a9aa4;
+  --accent:#a9a9b2;--accent2:#a9a9b2;--green:#a9a9b2}
+#controls-panel.glass:not(.collapsed){width:316px;border-radius:21px}
+#controls-panel.glass:not(.collapsed) .ctrl-header{background:rgba(18,18,25,.94);border-radius:21px 21px 0 0}
+#controls-panel.glass.collapsed{box-shadow:none}
+#controls-panel.glass.collapsed .ctrl-header{background:none}
+#controls-panel.glass .sec,#controls-panel.glass details.adv-section>summary,#controls-panel.glass details.adv-sub>summary,
+#controls-panel.glass .engine-row,#controls-panel.glass .pl-wrap+.engine-row,#controls-panel.glass .eq-fps-row{border-top:0;margin-top:8px}
+#controls-panel.glass button,#controls-panel.glass select,#controls-panel.glass .srch-input,#controls-panel.glass .pl-wrap,
+#controls-panel.glass .mode-btns,#controls-panel.glass input:not([type]),#controls-panel.glass input[type=number]{border-color:transparent!important;border-radius:10px}
+#controls-panel.glass select option,#controls-panel.glass select optgroup{background:#1a1a22!important}
+#controls-panel.glass .srch-drop{background:#1a1a22;border-radius:10px}
+#controls-panel.glass .srch-opt.active{color:#fff;font-weight:700}
+#controls-panel.glass .mode-btns{padding:2px;gap:2px!important}
+#controls-panel.glass .cg-row>.autobtn{flex-basis:60px}
+#controls-panel.glass .mode-btns>button{border-radius:8px;min-height:calc(var(--row) - 4px)}
+#controls-panel.glass .mode-btns>button+button{border-left:0}
+#controls-panel.glass button.active,#controls-panel.glass .mode-btns>button.active,
+#controls-panel.glass #btn-toggle-stars:not([style*="0.45"]),#controls-panel.glass #btn-toggle-grid:not([style*="0.45"]){
+  background:var(--on);color:#0c0c12;box-shadow:none}
+#controls-panel.glass .transport .play-btn{background:var(--on);color:#0c0c12}
+#controls-panel.glass .transport .play-btn.playing{background:var(--well);color:var(--ink)}
+#controls-panel.glass .ios-switch:checked{background:var(--on)}
+#controls-panel.glass .ios-switch:checked::after{background:#1a1a22}
+#controls-panel.glass input.neon:checked{background:var(--on);border-color:var(--on)}
+#controls-panel.glass .preset-load-btn,#controls-panel.glass #preset-list button,#controls-panel.glass #midi-mapping-list button{border-color:transparent!important}
+#controls-panel.glass .cg:has(>input[type=range]){position:relative;grid-template-columns:minmax(0,1fr) auto;margin:0 0 4px;padding:0 10px;
+  border-radius:10px;overflow:hidden;background:var(--well)}
+#controls-panel.glass .cg:has(>input[type=range])>label{color:var(--ink)}
+#controls-panel.glass .cg .vd{position:relative;z-index:1;color:var(--ink)}
+#controls-panel.glass .cg>input[type=range]{position:absolute;inset:0;width:100%;height:100%;border-radius:0;
+  --fill:linear-gradient(90deg,rgba(255,255,255,.24) max(var(--val,50%),3px),transparent max(var(--val,50%),3px))}
+#controls-panel.glass input[type=range]::-webkit-slider-runnable-track{height:100%;border-radius:0}
+#controls-panel.glass input[type=range]::-moz-range-track{height:100%;border-radius:0}
+/* the edge of the bar is the handle: a mark of its own would cut the name */
+#controls-panel.glass input[type=range]::-webkit-slider-thumb{width:3px;height:var(--lvl);margin:0;border-radius:0;background:none}
+#controls-panel.glass input[type=range]::-moz-range-thumb{width:3px;height:var(--lvl);border-radius:0;background:none}
+#controls-panel.glass .cg>input[type=range]:focus-visible{outline-offset:-2px;border-radius:10px}
+@media(max-width:768px){
+  #controls-panel.glass{--lvl:42px}
+  #controls-panel.glass:not(.collapsed){width:auto}
+}
   </style>
 </head>
 <body>
@@ -1706,6 +1935,14 @@
     </div>
 
 
+    <!-- How this panel looks (src/ui/panel-skin.js). Not part of a preset. -->
+    <div class="cg" id="panel-skin-row" style="margin-top:8px"><label>Panel Skin</label>
+      <select id="panel-skin-sel" aria-label="Panel Skin" title="How this panel looks and is laid out. Remembered in this browser, not in presets">
+        <option value="original" selected>Original</option>
+        <option value="golden">Golden</option>
+        <option value="glass">Glass</option>
+      </select></div>
+
     <!-- ── Advanced section (collapsed by default) ────────────────────── -->
     <details class="adv-section">
       <summary>ADVANCED</summary>
@@ -2322,6 +2559,10 @@
     };
     sync();
     sl.addEventListener('input', sync);
+    // The app writes values itself (presets, MIDI, the drag keys), and the filled
+    // part of the track has to follow those too.
+    const own = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    Object.defineProperty(sl, 'value', { configurable: true, get() { return own.get.call(this); }, set(v) { own.set.call(this, v); sync(); } });
   });
 
   // ── .vd spans — click to type a custom value ─────────────────────────

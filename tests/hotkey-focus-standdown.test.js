@@ -375,6 +375,7 @@ const PLAIN_DROPDOWNS = {
   'snd-fx':               'Line Style',
   'snd-material':         'Tube Material',
   'snd-colour':           'Colour Shows',
+  'panel-skin-sel':       'Panel Skin',
   'clip-bars':            'Bars',
   'clip-cam-mode':        'Camera',
 };

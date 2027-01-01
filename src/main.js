@@ -9,6 +9,7 @@ import { SoundShape } from './sound-shape.js';
 import { FilmMaker } from './film.js';
 import { bindFilmModal } from './ui/film-modal.js';
 import { bindSoundShapeUI } from './ui/sound-shape-ui.js';
+import { bindPanelSkin } from './ui/panel-skin.js';
 import { AudioEngine }  from './audio.js';
 import { RenderEngine } from './render.js';
 import { ShaderEditor, ModelLoader } from './shaders.js';
@@ -168,6 +169,7 @@ ui.bindAll();
 const sound = new SoundShape(render, audio);
 render.soundShape = sound;   // where PARAMS reads it from
 bindSoundShapeUI(ui, sound);
+bindPanelSkin();   // after it: that one reads the rows in the order of index.html
 
 const clip = new ClipPlayer(ui);
 ui.bindClip(clip);

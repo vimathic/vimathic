@@ -53,7 +53,7 @@ test.describe('Bootstrap', () => {
 
     await page.goto('/');
     // First paint should produce a canvas — Three.js inserts it into <body>
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
 
     // Every id dom.js considers required must exist in the rendered HTML.
     // dom.js already throws on boot if any are missing — this assertion
@@ -71,7 +71,7 @@ test.describe('Bootstrap', () => {
 
   test('FPS counter is driven by a live render loop', async ({ page }) => {
     await page.goto('/');
-    await page.locator('canvas').waitFor();
+    await page.locator('body > canvas').waitFor();
 
     // index.html hardcodes `<span id="fps">60</span>`, so a `not.toBe('0')`
     // assertion passes before a single frame is drawn — on a dead renderer.
@@ -112,7 +112,7 @@ test.describe('Hotkeys', () => {
     page.on('pageerror', e => errors.push(e.message));
 
     await page.goto('/');
-    await page.locator('canvas').waitFor();
+    await page.locator('body > canvas').waitFor();
 
     // Every tap-action in main.js's keydown switch, in source order. 'd'
     // (next shape), 't' (surface-material cycle) and 'g' (grid fade) are the
@@ -166,7 +166,7 @@ test.describe('Hotkeys', () => {
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.goto('/');
-    await page.locator('canvas').waitFor();
+    await page.locator('body > canvas').waitFor();
 
     expect(await bothFamilies(page, 'f')).toEqual(['cpu', 'gpu']);
     expect(errors).toEqual([]);
@@ -179,7 +179,7 @@ test.describe('Hotkeys', () => {
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.goto('/');
-    await page.locator('canvas').waitFor();
+    await page.locator('body > canvas').waitFor();
 
     const shapeBefore = await page.locator('#shape-sel').inputValue();
     expect(await bothFamilies(page, 'r')).toEqual(['cpu', 'gpu']);
@@ -192,7 +192,7 @@ test.describe('Hotkeys', () => {
 test.describe('Reset', () => {
   test('btn-reset-all returns key controls to documented defaults', async ({ page }) => {
     await page.goto('/');
-    await page.locator('canvas').waitFor();
+    await page.locator('body > canvas').waitFor();
 
     // #bass-sens lives inside the collapsed ADVANCED block; expand it so the
     // "mess up" fill below goes through the same path a user would take.
@@ -245,7 +245,7 @@ test.describe('Modals', () => {
   ]) {
     test(`${overlay} opens and closes via button + Escape`, async ({ page }) => {
       await page.goto('/');
-      await page.locator('canvas').waitFor();
+      await page.locator('body > canvas').waitFor();
 
       // Both open-buttons sit two <details> deep: ADVANCED → VIDEO OUTPUT &
       // AUDIO IN for #btn-open-output, ADVANCED → CAMERA PROGRAMMER for
@@ -274,7 +274,7 @@ test.describe('Modals', () => {
 test.describe('Presets', () => {
   test('save → list → load → state matches', async ({ page }) => {
     await page.goto('/');
-    await page.locator('canvas').waitFor();
+    await page.locator('body > canvas').waitFor();
 
     // #preset-name / #btn-preset-save / #preset-list are all inside the
     // collapsed ADVANCED block (one level — no adv-sub around them).
@@ -320,7 +320,7 @@ test.describe('Presets', () => {
 test.describe('Math worker', () => {
   test('window._vimathic_worker_active is true after CPU formula activates', async ({ page }) => {
     await page.goto('/');
-    await page.locator('canvas').waitFor();
+    await page.locator('body > canvas').waitFor();
 
     // The default RESET ALL state already activates a CPU formula
     // (differentialEqs/pendulumNonLinear), so the flag should already be set.
@@ -346,7 +346,7 @@ test.describe('Intro track', () => {
     });
 
     await page.goto('/');
-    await page.locator('canvas').waitFor();
+    await page.locator('body > canvas').waitFor();
     // Well past the point where the old code had the fetch in flight: it was
     // issued from module scope, before RenderEngine even existed.
     await page.waitForTimeout(2000);
@@ -403,7 +403,7 @@ test.describe('Formula knobs', () => {
     const errors = [];
     page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     const b = banks(page);
 
     // Boot is differentialEqs/pendulumNonLinear — a CPU formula, so the pair
@@ -443,7 +443,7 @@ test.describe('Formula knobs', () => {
       } catch (_) {}
     });
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     const b = banks(page);
 
     await expect(page.locator('#gpu-sel')).toHaveValue('5');
@@ -454,7 +454,7 @@ test.describe('Formula knobs', () => {
 
   test('RESET ALL from a numbered shader brings the pair back and hides the knobs', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     const b = banks(page);
 
     await pick(page, '3');
@@ -470,7 +470,7 @@ test.describe('Formula knobs', () => {
 
   test('over a formula, APPLYing your own shader puts the knobs beside the pair; the editor\'s RESET takes them away', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     const b = banks(page);
     await expect(b.k0).toBeHidden();                           // precondition: a formula, built-in program
 

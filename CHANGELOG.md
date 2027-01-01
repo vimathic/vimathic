@@ -15,6 +15,11 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Added
 
+- **Panel Skin.** A list above ADVANCED with three looks for the control panel.
+  Original is the panel as it was. Golden puts the same controls on one line at
+  38.2 % of the width, in the order of the work, with green for what is on and
+  pink for how much. Glass lets the picture through, and each level is a bar with
+  its name and number inside. Kept in the browser, not in presets.
 - **🎬 FILM** — a button in the Clip Player that makes a video of the steps, or
   of the look on screen, frame by frame: smooth on any computer, in 1080p, 720p,
   vertical or square, with the track in the file if asked. MP4 where the browser
@@ -287,6 +292,9 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Fixed
 
+- The Formulas / Cymatics switch wears the panel's own style in Original: flat,
+  square, pink at rest and green when on. Folding FORMULA no longer takes the FPS
+  row, the resets and ADVANCED away with it.
 - **Names in the preset list can be read.** The ✕ of each row was as wide as the
   panel and left the name one letter of space; the same in the MIDI table.
 - **Windows fit a phone.** VIDEO OUTPUT and AUDIO SOURCE were taller than a small

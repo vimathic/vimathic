@@ -233,6 +233,7 @@ src/
     controls.js        — Panel sliders, hotkeys, fullscreen, model loader
     modals.js          — Shader / camera / output / audio-source / MIDI modals
     presets.js         — Capture/apply state, import/export JSON, migration registry
+    panel-skin.js      — Panel skins: Original, Golden, Glass
     clip-player.js     — Sequence automation with backgrounded-tab catch-up
     auto-cycle.js      — Timed palette/material cycling: bars of BPM when playing, wall time when idle
     about-modal.js     — Documentation viewer with browser-style tabs
