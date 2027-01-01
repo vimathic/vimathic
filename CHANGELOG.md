@@ -15,25 +15,13 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Added
 
-- **Panel Skin.** A list above ADVANCED with three looks for the control panel.
-  Original is the panel as it was. Golden puts the same controls on one line at
-  38.2 % of the width, in the order of the work, with green for what is on and
-  pink for how much. Glass lets the picture through, and each level is a bar with
-  its name and number inside. Kept in the browser, not in presets.
-- **🎬 FILM** — a button in the Clip Player that makes a video of the steps, or
-  of the look on screen, frame by frame: smooth on any computer, in 1080p, 720p,
-  vertical or square, with the track in the file if asked. MP4 where the browser
-  can write it, WebM otherwise. See `documents/recording.md`.
-- **Cymatics** — a switch under the playlist (hotkey M) from Formulas to a mode
-  with no formula: the sound draws its own figure by delay embedding. Line with
-  eight styles, tube with six materials, dots; colour by time, loudness or
-  motion; stereo; ready looks on D, random ones on R; six sliders on MIDI and
-  the drag keys. A second view is a **Chladni plate**: a simulated sheet of
-  aluminium shaken by the strongest notes of the track, where the sand finds the
-  figure by itself. It can be played by hand: **TOUCH** (T) holds the plate
-  still under up to four fingertips and lets the shaker be dragged off the
-  centre, **FRESH SAND** (F) sprinkles it again. AUTO changes the looks. Saved in presets, clip steps and the autosave. See
+- **Cymatics** (hotkey M): the sound draws its own figure, with no formula. Two
+  views: a portrait of the sound wave, and a **Chladni plate**, where sand on a
+  simulated sheet of metal finds the figure by itself and answers to touch. See
   `documents/cymatics.md`.
+- **🎬 FILM**: a video of the clip or the current look, made frame by frame, with
+  the track if asked. MP4 or WebM. See `documents/recording.md`.
+- **Panel Skin**: Original, Golden or Glass.
 - **🔄 Top Flip** — a Camera Programmer preset: the camera looks straight down
   at the centre and turns slowly about the axis; every 30 seconds it flips to
   straight up from below, and back.
@@ -188,18 +176,10 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Changed
 
-- **The Chladni plate is light enough for a phone.** Its physics runs in a worker
-  of its own and no longer holds the picture; modes are summed as polynomials and
-  drawn out once, which is also exact where weak modes used to be skipped; the
-  slow wave, the hops and the colour of the sand moved to the GPU; the portrait's
-  filters no longer run behind the plate. Films wait for the plate's answer.
-- **Speed audit of the older code.** COLLAPSE and VOLUME are computed in the math
-  worker, as SURFACE already was; they used to take the frame's own time. The
-  worker also runs when the page is opened from disk, or its file is missing:
-  `index.html` carries a copy. Twenty-eight formulas of x alone remember their
-  columns, and the dearest of the rest share per-tick tables. Applying a field is
-  about twice as fast. 189 of the 192 formulas give the same heights to the last
-  bit, two more to 1e-12, and the third is *Winding Number*, corrected at its rim.
+- **Faster.** COLLAPSE, VOLUME and the Chladni plate are computed in workers, also
+  when the page is opened from disk; the numbered shaders do 12 to 28 % less
+  work per vertex. The formulas give the same surfaces; *Winding Number* is
+  corrected at its rim.
 - **Intro track:** *Stilicium* (MP3 320 kbps).
 - **License: MIT** (was BUSL-1.1). The bundled intro track keeps its own
   terms; they and the third-party attributions are in `NOTICE.md`.
@@ -297,84 +277,21 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Fixed
 
-- **Keyframes of an imported preset wait for APPLY**, as the script beside them
-  does and as the import window promises. They used to start as soon as the code
-  was kept, under whatever camera script was already running.
-- `src/ui/presets.js` held two raw control bytes, so grep took it for a binary
-  file and a search of the sources skipped it without a word.
-- A camera keyframe is compiled once instead of sixty times a second; a plate
-  worker that falls silent is replaced; code and styles nothing used are gone;
-  README and SECURITY describe the modules and dependencies there are today.
-- The Formulas / Cymatics switch wears the panel's own style in Original: flat,
-  square, pink at rest and green when on. Folding FORMULA no longer takes the FPS
-  row, the resets and ADVANCED away with it.
-- A film of the Clip Player's steps in BARS is as long as its bars by the track's
-  own tempo, and its steps change on them. It ran 0.8 s over for every step and
-  ended on the first look again. Closing the FILM window lets the decoded track go.
-- **Names in the preset list can be read.** The ✕ of each row was as wide as the
-  panel and left the name one letter of space; the same in the MIDI table.
-- **Windows fit a phone.** VIDEO OUTPUT and AUDIO SOURCE were taller than a small
-  screen, and their headers, with the only ✕, stood above its edge. The list of
-  keys no longer flashes over the panel where there is no keyboard.
-- **Eight formulas no longer jump.** Solutions that run out (the heat equation, a
-  soliton, a damped oscillator and others) start again every 12-60 s, and did it
-  in one frame. Now the surface crosses over, as between two formulas.
-- Vite updated past the advisories on its development server.
-- **The tempo is the track's.** It was the mean distance between bass hits, and a
-  bass line hits between the beats too: the built-in track, a steady 122, read
-  190-290. Now it is the period the whole spectrum repeats with. The clip player's
-  BARS, the AUTO buttons, the camera's `bpm` and the beat-synced GIF all use it.
-- **Eight bars in the Clip Player are eight bars.** Each step took 0.8 s more for
-  the morph, and the changes walked off the music.
-- **A GIF from a busy device plays at the right speed.** Missed frames were written
-  with the same delay as the rest, so it ran as many times faster. A GIF of N
-  beats is N beats long by the tempo, not by counted bass hits.
-- **The screen stays on** while music plays or something is being recorded, where
-  the browser allows it.
-- Recording works where the browser writes MP4 and no WebM (Safari). Saved files
-  are kept a minute for Safari to ask about them. Keyframes on the camera's
-  timeline move under a finger. A damaged preset list no longer breaks the panel.
-  TIDY leaves `case` labels and `uint` alone.
-- **Every formula moves an imported model.** The 192 worked out by the processor,
-  and DEFORM: VOLUME and COLLAPSE with them, wrote into the shape hidden behind
-  the model: it took the colour and stood still. An OBJ with three vertices per
-  triangle now keeps one for each point, up to six times fewer to draw and move.
-- **An imported model follows SURF, WIRE and PTS**, with every wire and particle
-  style. It was drawn solid whatever the mode. A file of many parts is now one
-  geometry, drawn through the shape's own material. Choosing another shape while
-  a model is up no longer changes the model's picture.
-- **Solar System keeps the same time on every screen.** The planets moved one step
-  per drawn frame: half speed on a phone at 30 fps, double at 120 Hz. At 60 fps
-  nothing changes.
-- **Video memory in PTS and ROWS.** Every change of shape left the last body's
-  buffers on the card for the life of the tab, 3.5 MB on average in PTS, the mode
-  the app opens in. They are freed now.
-- **Imported models depended on the file's units.** One slab in metres, in
-  centimetres and in small units gave one wave, a flat sheet and a torn screen; a
-  part turned by its node was pushed sideways. All are drawn in the stage's units.
-  A file with no surface says so.
-- **SECOND SCREEN** opened from disk stayed black. `index.html` carries that page
-  too, and alone is enough.
-- Points and grid lines of the numbered shaders wear the same spectrum layout as
-  the surface; they used to fall back on a rougher one.
-- Sound stopped by a phone call comes back with PLAY or with the tab.
-- A model exported again under the same name can be picked again.
-- The numbered shaders work out one mode per vertex and one palette per pixel, and
-  two only while one is turning into the other: 12 to 28 % off the vertex program.
-- **Camera presets ran at the speed of the screen**: twice as fast at 120 Hz, at
-  half speed on a phone. They now move at one speed everywhere, the one they have
-  always had on a 60 Hz monitor.
-- **Stutter in every shader.** The clock reached the shaders through a 16 ms
-  throttle (33 on a phone), so a frame that came a hair early repeated the last
-  one: about one in eight on a phone, every second one on a 120 Hz screen.
-- **TAB AUDIO and SYSTEM AUDIO** asked for sound without a picture, which the
-  specification makes browsers refuse.
-- The same track could not be added again after CLEAR; files the system has no
-  type for (flac, opus, m4a) were dropped without a word.
-- Answering "stay" when the browser asks about leaving left the page without its
-  sound and its worker.
-- A phone that closes the tab now saves the state; so does a Cymatics setting
-  changed by MIDI or a drag key.
+- **One speed on every screen**: camera presets, the planets and the shaders'
+  clock no longer depend on the frame rate.
+- **Tempo** is measured from the whole spectrum, so BARS, AUTO and beat-synced GIFs
+  follow the music. GIFs from a slow device play at the right speed.
+- **Imported models** obey every formula, SURF, WIRE and PTS, whatever units the
+  file is in.
+- **Imported presets**: a camera script's keyframes wait for APPLY, like the
+  script itself.
+- **Phones**: windows fit the screen, preset names can be read, the screen stays
+  on, the state is saved when the tab is closed.
+- **Video memory** is freed when the shape changes in PTS and ROWS.
+- Eight formulas whose solution starts again no longer jump.
+- TAB AUDIO, SYSTEM AUDIO, recording in Safari and SECOND SCREEN from disk.
+- Smaller fixes in the playlist, the camera timeline, TIDY and the docs; Vite
+  updated past its security advisories.
 - Live input — microphone, browser tab, system audio — is no longer played
   back through the speakers.
 - TRANSPARENT BG stays transparent at the default Bloom.
