@@ -61,6 +61,7 @@ import {
 } from './math-collections.js';
 import { buildBandMap, buildBodyCurvature, buildVertexAreas, splatToLattice, ANALYSIS_GRID } from './band-map.js';
 import { BAND_PAN_TILT } from './audio.js';
+import { bodyOf } from './body.js';
 
 /**
  * The moment the character map is sampled at.
@@ -174,6 +175,11 @@ const THIN_BODY = 1.0;
 
 /** …and below this much clearance, following the surface is not worth doing at all. */
 const MIN_USEFUL_DEPTH = 0.3;
+// An imported model brings any number of vertices, and the lattice a surface
+// formula is worked out on follows that number. A cube of eight corners would see
+// the formula on a 3x3 lattice, a scan of a million would pay for 1000x1000 every
+// tick. The plane's own 161 is what the built-in bodies are judged by.
+const MODEL_GRID_MIN = 96, MODEL_GRID_MAX = 200;
 
 
 /**
@@ -639,14 +645,14 @@ export class MathVisualizer {
     // _restorePristineToMesh() (setMode, setVolumeFormula, setVolumeFn,
     // deactivate all go through it) and onShapeChange() both null it.
     if (this.active && this._gridSize) {
-      const pos   = this.render.gpuMesh.geometry.attributes.position;
+      const pos   = bodyOf(this.render).geometry.attributes.position;
       const count = pos.count;
       // FIX(#5c): size the snapshot as gridSize² — what _tickSurface asks for
       // and generateSurfaceFromFormula returns — not pos.count. On every shape
       // whose vertex count is not a perfect square (torus, torusknot, cone,
       // cylinder, box, icosahedron, star) the lengths disagreed,
       // _applyHFWithBlend gave up, and formula transitions never animated.
-      const gs    = Math.round(Math.sqrt(count));
+      const gs    = this._latticeFor(count);
       const hfLen = gs * gs;
       if (!this._prevHF || this._prevHF.length !== hfLen) {
         this._prevHF   = new Float32Array(hfLen);
@@ -672,8 +678,8 @@ export class MathVisualizer {
     this._pendingHF  = null;
     this._workerBusy = false;
 
-    const pos = this.render.gpuMesh.geometry.attributes.position;
-    this._gridSize = Math.round(Math.sqrt(pos.count));
+    const pos = bodyOf(this.render).geometry.attributes.position;
+    this._gridSize = this._latticeFor(pos.count);
 
     if (this._worker && this._workerReady) {
       this._worker.postMessage({ type: 'setFormula', collectionId, formulaKey });
@@ -849,6 +855,15 @@ export class MathVisualizer {
    * new shape's clean geometry.
    */
   onShapeChange() {
+    const geo = bodyOf(this.render).geometry, was = this._capturedGeo;
+    const model = !!this.render.modelMeshes?.length;
+    // The shape changed behind a model. The model is what is on stage, its
+    // snapshot stands, and a new one would freeze the field it carries now.
+    if (model && geo === was) return;
+    // A model takes the stage: the shape waits behind it as it was built, or the
+    // field on it would be taken for its body when it comes back.
+    if (model && was && was === this.render.gpuMesh.geometry) this._restorePristineToMesh(was);
+    this._capturedGeo = geo;
     this._capturePristine();
     // Invalidate any in-flight worker tick — its result would be sized for
     // the old vertex count and would fail to apply (or worse, apply
@@ -859,8 +874,8 @@ export class MathVisualizer {
     this._workerBusy   = false;
     this._blendActive  = false;
     this._lastTickTime = null;
-    const pos = this.render.gpuMesh.geometry.attributes.position;
-    this._gridSize = Math.round(Math.sqrt(pos.count));
+    const pos = bodyOf(this.render).geometry.attributes.position;
+    this._gridSize = this._latticeFor(pos.count);
 
     // If we're in a displacement mode when the shape changes, immediately
     // refresh _basePositions from the new pristine. Without this, the
@@ -950,7 +965,7 @@ export class MathVisualizer {
     // setFormula skips the snapshot entirely — so this is here to keep "_lastHF
     // is what the mesh carries" true by construction rather than by luck.
     this._lastHF = null;
-    const pos = this.render.gpuMesh.geometry.attributes.position;
+    const pos = bodyOf(this.render).geometry.attributes.position;
     for (let i = 0; i < pos.count; i++) pos.setY(i, 0);
     pos.needsUpdate = true;
     const ptsGeo = this._ownPtsGeometry();
@@ -987,8 +1002,8 @@ export class MathVisualizer {
     // vertex count and grid size change, so worker state and snapshots
     // are invalidated. Cheaper to detect here than to thread a callback
     // through the shape-change path.
-    const currentCount = this.render.gpuMesh.geometry.attributes.position.count;
-    const currentGrid  = Math.round(Math.sqrt(currentCount));
+    const currentCount = bodyOf(this.render).geometry.attributes.position.count;
+    const currentGrid  = this._latticeFor(currentCount);
     if (currentGrid !== this._gridSize) {
       // Bump generation: the worker may currently be computing a tick for
       // the OLD grid size. When its result lands, the gen check will
@@ -1136,7 +1151,7 @@ export class MathVisualizer {
 
   _applyCollapse(sf) {
     applyCollapseField(
-      this.render.gpuMesh.geometry, sf,
+      bodyOf(this.render).geometry, sf,
       this._basePositions, this._baseNormals, this._collapseNow(), this._bandLayer(), this._liveNormals()
     );
   }
@@ -1210,7 +1225,7 @@ export class MathVisualizer {
     // counted, presets and autosave stored the value, and not one pixel changed
     // — because both DEFORM modes have their own door into the geometry and
     // neither had been given the layer. Found by a review sweep.
-    applyDisplacementField(this.render.gpuMesh.geometry, df, this._basePositions, this._bandLayer(), this._liveNormals());
+    applyDisplacementField(bodyOf(this.render).geometry, df, this._basePositions, this._bandLayer(), this._liveNormals());
     const ptsGeo = this._ownPtsGeometry();
     if (ptsGeo) {
       applyDisplacementField(ptsGeo, df, this._basePtsPositions ?? this._basePositions, this._bandLayer(), this._liveNormals());
@@ -1478,7 +1493,7 @@ export class MathVisualizer {
   _syncColourSource() {
     const u = this.render.U?.uVHField;
     if (!u) return;
-    const pos    = this.render.gpuMesh?.geometry?.attributes?.position;
+    const pos    = bodyOf(this.render)?.geometry?.attributes?.position;
     const based  = !!(this._pristinePositions && pos &&
                       this._pristinePositions.length === pos.count * 3);
     // FIX(r11): three states, not two. 2 says "the field is in aField", which
@@ -1486,7 +1501,7 @@ export class MathVisualizer {
     // normal — pos.y - aBaseY would give the ramp n_y·h. 1 is the old
     // subtraction, kept for a geometry that has no aField (an imported model),
     // and 0 is the shader path.
-    const geo    = this.render.gpuMesh?.geometry;
+    const geo    = bodyOf(this.render)?.geometry;
     const hasFld = !!(geo?.attributes?.aField && pos && geo.attributes.aField.array.length === pos.count);
     u.value = (this.active && this._mode === 'surface' && based) ? (hasFld ? 2 : 1) : 0;
   }
@@ -1522,8 +1537,7 @@ export class MathVisualizer {
    */
   _ownPtsGeometry() {
     const ptsGeo = this.render.gpuPtsProxy?.geometry;
-    // The points of an imported model are not the shape's, and no field is for them.
-    if (!ptsGeo || this.render.modelMeshes?.length) return null;
+    if (!ptsGeo) return null;
     // Compared by ATTRIBUTE, not by geometry object. Since _pointsGeometry the
     // proxy always carries a geometry of its own — a second BufferGeometry over
     // the mesh's very buffers, minus the index — so `ptsGeo !== gpuMesh.geometry`
@@ -1531,15 +1545,21 @@ export class MathVisualizer {
     // back on: the same arrays walked twice per tick, which is the exact cost
     // FIX(#52) removed. What these callers need to know is whether the ARRAYS
     // are distinct, and position is the one every one of them writes.
-    const geo = this.render.gpuMesh.geometry;
+    const geo = bodyOf(this.render).geometry;
     return ptsGeo.attributes?.position !== geo?.attributes?.position ? ptsGeo : null;
+  }
+
+  /** Vertices per side of the lattice a surface formula is worked out on. */
+  _latticeFor(count) {
+    const g = Math.round(Math.sqrt(count));
+    return this.render.modelMeshes?.length ? Math.min(MODEL_GRID_MAX, Math.max(MODEL_GRID_MIN, g)) : g;
   }
 
   _capturePristine() {
     // New geometry means new vertices to sample the formula at, so the map that
     // was built for the previous body no longer describes this one.
     this._invalidateBandMap();
-    const geo = this.render.gpuMesh.geometry;
+    const geo = bodyOf(this.render).geometry;
     const pos = geo.attributes.position;
     const n   = pos.count;
 
@@ -1556,6 +1576,9 @@ export class MathVisualizer {
       this._pristineNormals[i * 3 + 1] = nrm.getY(i);
       this._pristineNormals[i * 3 + 2] = nrm.getZ(i);
     }
+    // A model's normals are its author's, and computeVertexNormals() would not
+    // give them back: kept as they came, for _restorePristineToMesh.
+    this._modelNormals = this.render.modelMeshes?.length ? this._pristineNormals : null;
     // ── The body's own share of the band coordinate ─────────────────────────
     // Computed HERE and not in _rebuildBandMap, and the reason is the GPU. In
     // GPU math mode this visualiser is deactivated and nothing of it ticks, so
@@ -1718,9 +1741,9 @@ export class MathVisualizer {
    * via the onShapeChange hook — falls through to existing _basePositions
    * behaviour).
    */
-  _restorePristineToMesh() {
+  _restorePristineToMesh(geo = bodyOf(this.render).geometry) {
     if (!this._pristinePositions) return;
-    const pos = this.render.gpuMesh.geometry.attributes.position;
+    const pos = geo.attributes.position;
     const n   = pos.count;
     // Defensive: if vertex count drifted, the pristine snapshot is stale;
     // skip rather than write into mismatched buffers.
@@ -1732,7 +1755,10 @@ export class MathVisualizer {
         this._pristinePositions[i * 3 + 2]);
     }
     pos.needsUpdate = true;
-    this.render.gpuMesh.geometry.computeVertexNormals();
+    if (this._modelNormals?.length === n * 3) {
+      geo.attributes.normal.array.set(this._modelNormals);
+      geo.attributes.normal.needsUpdate = true;
+    } else geo.computeVertexNormals();
 
     const ptsGeo = this._ownPtsGeometry();
     if (ptsGeo && this._pristinePtsPositions) {
@@ -1776,7 +1802,7 @@ export class MathVisualizer {
    * without a normal attribute at all.
    */
   _snapshotBasePositions() {
-    const geo = this.render.gpuMesh.geometry;
+    const geo = bodyOf(this.render).geometry;
     const pos = geo.attributes.position;
     const n   = pos.count;
 
@@ -1793,7 +1819,10 @@ export class MathVisualizer {
       this._baseNormals[i * 3 + 1] = nrm.getY(i);
       this._baseNormals[i * 3 + 2] = nrm.getZ(i);
     }
-    this._gridSize = Math.round(Math.sqrt(n));
+    // COLLAPSE moves every vertex along its normal. A model often has a vertex per
+    // face at each edge, and apart they would take the body to pieces.
+    if (this._modelNormals) this._baseNormals = weldWithGroups(positionGroups(this._basePositions), this._baseNormals);
+    this._gridSize = this._latticeFor(n);
 
     const ptsGeo = this._ownPtsGeometry();
     if (ptsGeo) {
@@ -1822,7 +1851,7 @@ export class MathVisualizer {
   /** Restore geometry to the snapshotted base positions. */
   _restoreBasePositions() {
     if (!this._basePositions) return;
-    const pos = this.render.gpuMesh.geometry.attributes.position;
+    const pos = bodyOf(this.render).geometry.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       pos.setXYZ(i,
         this._basePositions[i * 3],
@@ -2137,7 +2166,7 @@ export class MathVisualizer {
     }
     this._lastHFBuf.set(hf);
     this._lastHF = this._lastHFBuf;
-    const geo = this.render.gpuMesh.geometry;
+    const geo = bodyOf(this.render).geometry;
     // FIX(r11): the pristine NORMALS go with the pristine positions now — welded
     // across coincident positions, and withheld entirely for a thin body (see
     // _capturePristine). Without them the field could only push along +Y, and

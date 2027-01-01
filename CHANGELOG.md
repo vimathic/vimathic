@@ -287,6 +287,10 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Fixed
 
+- **Every formula moves an imported model.** The 192 worked out by the processor,
+  and DEFORM: VOLUME and COLLAPSE with them, wrote into the shape hidden behind
+  the model: it took the colour and stood still. An OBJ with three vertices per
+  triangle now keeps one for each point, up to six times fewer to draw and move.
 - **An imported model follows SURF, WIRE and PTS**, with every wire and particle
   style. It was drawn solid whatever the mode. A file of many parts is now one
   geometry, drawn through the shape's own material. Choosing another shape while

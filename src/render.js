@@ -50,6 +50,7 @@ function bandRadiusOf(geo) {
   return q > 1e-3 ? q : 3.5;
 }
 import { DEFAULT_SHAPE, normalizeShape } from './shapes.js';
+import { bodyOf } from './body.js';
 import { normalizeVizMode } from './viz-mode.js';
 import {
   buildMobiusGeo, buildKleinGeo, buildCatenoidGeo,
@@ -1675,9 +1676,6 @@ function releaseBuffers(g, src) {
   if (was && was !== src.attributes.position) g.dispose();
 }
 
-/** What WIRE and PTS draw: an imported model while one is up, the shape otherwise. */
-const bodyOf = r => r.modelMeshes?.[0] ?? r.gpuMesh;
-
 export class RenderEngine {
   // ── Surface material presets ──────────────────────────────────────────
   // Each preset is the four FS reflection scalars plus an `on` flag.
@@ -2726,6 +2724,8 @@ export class RenderEngine {
     // The model wears the shape's own material. Every style of every mode is a
     // setting of that one material, and the editor writes its program there.
     for (const m of this.modelMeshes) if (m.material !== this.gpuMat) { m.material?.dispose?.(); m.material = this.gpuMat; }
+    // The channels a CPU formula writes its field through, as on any shape.
+    for (const m of this.modelMeshes) if (!m.geometry.attributes.aBaseY) attachBaseY(m.geometry);
     // The band layer measures the body it is drawn on, and an imported model
     // never passes through setShape(), so without this it inherited whatever
     // radius the last procedural shape had: import after `solar` (uBandR ~1.2)
@@ -2750,6 +2750,8 @@ export class RenderEngine {
     // the particle mask where it belongs — all in one place that already knows
     // the rules.
     this.setVizModeGPU(this.vizMode);
+    // A new body: the formulas take their snapshot of it, as after setShape.
+    this.cb?.onShapeChange?.(this.currentShape);
   }
 
   /**

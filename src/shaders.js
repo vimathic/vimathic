@@ -2594,6 +2594,37 @@ function disposeGroup(group) {
 }
 
 /**
+ * One vertex for every set of equal ones, in place: same position, same normal,
+ * to the bit. An OBJ arrives with three vertices per triangle, about six for each
+ * point of a smooth surface, and each would be a formula's work on every frame.
+ * @returns {number} how many are left, at the front of both arrays
+ */
+function weldEqual(pos, nrm, idx) {
+  const n = pos.length / 3, P = new Int32Array(pos.buffer), N = new Int32Array(nrm.buffer);
+  let size = 1024; while (size < n * 2) size *= 2;
+  const table = new Int32Array(size).fill(-1), to = new Uint32Array(n);
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    const a = i * 3;
+    let h = 0;
+    for (let k = 0; k < 3; k++) { h = Math.imul(h ^ P[a + k], 0x9E3779B1); h ^= h >>> 15; h = Math.imul(h ^ N[a + k], 0x85EBCA6B); h ^= h >>> 13; }
+    for (h &= size - 1; ; h = (h + 1) & (size - 1)) {
+      const j = table[h];
+      if (j < 0) {
+        table[h] = to[i] = m;
+        pos.copyWithin(m * 3, a, a + 3); nrm.copyWithin(m * 3, a, a + 3); m++;
+        break;
+      }
+      const b = j * 3;
+      if (P[a] === P[b] && P[a + 1] === P[b + 1] && P[a + 2] === P[b + 2]
+        && N[a] === N[b] && N[a + 1] === N[b + 1] && N[a + 2] === N[b + 2]) { to[i] = j; break; }
+    }
+  }
+  for (let i = 0; i < idx.length; i++) idx[i] = to[idx[i]];
+  return m;
+}
+
+/**
  * The model with every vertex where it stands on the stage: one geometry, whatever
  * number of parts the file had, and no transforms left. One, so that it can be
  * drawn as a built-in body is, in WIRE and PTS with all their styles.
@@ -2631,9 +2662,9 @@ export function bakeModel(group) {
     }
     for (let i = 0, m = index ? index.count : n; i < m; i++) idx[k++] = from + (index ? index.getX(i) : i);
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  const n = weldEqual(pos, nrm, idx), geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos.slice(0, n * 3), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nrm.slice(0, n * 3), 3));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   return new THREE.Group().add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial()));
 }
