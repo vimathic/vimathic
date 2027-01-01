@@ -15,6 +15,12 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Added
 
+- **Cymatics** — a switch under the playlist (hotkey M) from Formulas to a mode
+  with no formula: the sound draws its own figure by delay embedding. Line with
+  eight styles, tube with six materials, dots; colour by time, loudness or
+  motion; stereo; ready looks on D, random ones on R; six sliders on MIDI and
+  the drag keys. Saved in presets, clip steps and the autosave. See
+  `documents/cymatics.md`.
 - **🔄 Top Flip** — a Camera Programmer preset: the camera looks straight down
   at the centre and turns slowly about the axis; every 30 seconds it flips to
   straight up from below, and back.
