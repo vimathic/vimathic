@@ -153,7 +153,7 @@ export class PlateView {
       const want = top ? Math.min(1.25, level / Math.max(this._peak, 0.003)) : 0;
       this._level += (want - this._level) * (1 - Math.exp(-dt / 0.09));
       if (top) {
-        const tone = 0.12 + 0.8 * Math.min(1, Math.max(0, Math.log2(top.f / 80) / 6));
+        const tone = 0.3 + 0.62 * Math.min(1, Math.max(0, Math.log2(top.f / 80) / 6));
         this._tone += (tone - this._tone) * (1 - Math.exp(-dt / 0.35));
       }
       this.label = this.notes.filter(n => n.on).map(n => noteName(n.f)).join(' · ');
@@ -174,7 +174,7 @@ export class PlateView {
 
     for (const m of [this.grains, this.sheet]) { m.material.uniforms.uTone.value = this._tone; }
     const u = this.grains.material.uniforms;
-    u.uLight.value = 0.95 * S.light / (0.5 + 1.1 * bloom);
+    u.uLight.value = 1.3 * S.light / (0.5 + 1.1 * bloom);
     u.uPx.value = px; u.uSize.value = 0.021 * S.width * size;
     this.sheet.material.uniforms.uLight.value = Math.min(1, mix * 1.3) * Math.min(1.5, S.light);
     this.sheet.visible = this.rod.visible = mix > 0.02;
