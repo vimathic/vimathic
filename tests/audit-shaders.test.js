@@ -32,6 +32,14 @@ describe('an imported model is drawn in the stage\'s own units', () => {
     assert.ok(Math.abs(bakeModel(new THREE.Group().add(m)).children[0].geometry.attributes.position.getX(1) - 5) < 1e-5);
     assert.equal(bakeModel(new THREE.Group()), null);
   });
+  test('a file of many parts becomes one body, every triangle where it was', () => {
+    const a = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)), b = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).toNonIndexed());
+    b.position.x = 4; b.geometry.deleteAttribute('normal');
+    const g = bakeModel(new THREE.Group().add(a, b)), geo = g.children[0].geometry;
+    assert.equal(g.children.length, 1); assert.equal(geo.index.count, 72);
+    geo.computeBoundingBox(); assert.deepEqual(geo.boundingBox.max.toArray(), [4.5, 0.5, 0.5]);
+    assert.ok(Array.from(geo.index.array).slice(36).every(i => geo.attributes.position.getX(i) > 3));
+  });
 });
 
 describe('a proxy gives back what it borrowed', () => {
@@ -60,4 +68,17 @@ test('the second mode and the second palette are worked out only during a change
 test('sound stopped by a call is started again, by PLAY and by coming back', () => {
   assert.match(read('src/audio.js'), /state !== 'running' && this\.audioCtx\.state !== 'closed'\) await this\.audioCtx\.resume/);
   assert.match(read('src/main.js'), /visibilitychange[\s\S]{0,200}ctx\.resume/);
+});
+
+describe('the planets keep the clock\'s time', () => {
+  const sky = () => ({ currentShape: 'solar', solarGroup: {}, solarBelt: { rotation: { y: 0 } }, solarBeltRate: 0.01,
+    solarPlanets: [{ a: 3, ecc: 0.2, theta: 0, peri: 0, n: 0.01, spin: 0.1, pivot: { rotation: {} }, holder: { position: {} }, tilt: { rotation: {} }, mesh: { rotation: { y: 0 } } }] });
+  const after = hz => { const s = sky(); for (let i = 0; i < hz * 5; i++) RenderEngine.prototype.updateSolarSystem.call(s, 0.3, 1 / hz); return s; };
+  test('five seconds are five seconds at 30, 120 and 144 Hz, and 60 Hz is as it was', () => {
+    const was = sky(); for (let i = 0; i < 300; i++) RenderEngine.prototype.updateSolarSystem.call(was, 0.3);
+    for (const hz of [30, 60, 120, 144]) {
+      assert.ok(Math.abs(after(hz).solarPlanets[0].theta - was.solarPlanets[0].theta) < 0.01, `${hz}`);
+      assert.ok(Math.abs(after(hz).solarBelt.rotation.y - was.solarBelt.rotation.y) < 1e-9);
+    }
+  });
 });

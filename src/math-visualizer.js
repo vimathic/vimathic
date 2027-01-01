@@ -1522,7 +1522,8 @@ export class MathVisualizer {
    */
   _ownPtsGeometry() {
     const ptsGeo = this.render.gpuPtsProxy?.geometry;
-    if (!ptsGeo) return null;
+    // The points of an imported model are not the shape's, and no field is for them.
+    if (!ptsGeo || this.render.modelMeshes?.length) return null;
     // Compared by ATTRIBUTE, not by geometry object. Since _pointsGeometry the
     // proxy always carries a geometry of its own — a second BufferGeometry over
     // the mesh's very buffers, minus the index — so `ptsGeo !== gpuMesh.geometry`

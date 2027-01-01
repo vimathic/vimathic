@@ -2594,8 +2594,9 @@ function disposeGroup(group) {
 }
 
 /**
- * The model with every vertex where it stands on the stage, one plain geometry
- * per mesh and no transforms left.
+ * The model with every vertex where it stands on the stage: one geometry, whatever
+ * number of parts the file had, and no transforms left. One, so that it can be
+ * drawn as a built-in body is, in WIRE and PTS with all their styles.
  *
  * The vertex program computes a formula at the vertex's own (x, z) and adds the
  * height to its own y. Those are the FILE's coordinates, and what put them on the
@@ -2607,25 +2608,34 @@ function disposeGroup(group) {
  * @returns {?THREE.Group} null when there is no surface in it
  */
 export function bakeModel(group) {
-  const out = new THREE.Group(), v = new THREE.Vector3(), turn = new THREE.Matrix3();
+  const parts = [], v = new THREE.Vector3(), turn = new THREE.Matrix3();
+  let verts = 0, corners = 0;
   group.updateMatrixWorld(true);
   group.traverse(child => {
     const src = child instanceof THREE.Mesh ? child.geometry?.attributes?.position : null;
     if (!src?.count) return;
-    const geo = new THREE.BufferGeometry(), n = src.count, pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) v.fromBufferAttribute(src, i).applyMatrix4(child.matrixWorld).toArray(pos, i * 3);
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    if (child.geometry.index) geo.setIndex(child.geometry.index.clone());
-    const from = child.geometry.attributes.normal;
-    if (from?.count === n) {
-      turn.getNormalMatrix(child.matrixWorld);
-      const nrm = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) v.fromBufferAttribute(from, i).applyNormalMatrix(turn).toArray(nrm, i * 3);
-      geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-    } else geo.computeVertexNormals();
-    out.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial()));
+    if (child.geometry.attributes.normal?.count !== src.count) child.geometry.computeVertexNormals();
+    parts.push({ child, from: verts });
+    verts += src.count;
+    corners += child.geometry.index ? child.geometry.index.count : src.count;
   });
-  return out.children.length ? out : null;
+  if (!parts.length) return null;
+  const pos = new Float32Array(verts * 3), nrm = new Float32Array(verts * 3), idx = new Uint32Array(corners);
+  let k = 0;
+  for (const { child, from } of parts) {
+    const { position, normal } = child.geometry.attributes, index = child.geometry.index, n = position.count;
+    turn.getNormalMatrix(child.matrixWorld);
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(position, i).applyMatrix4(child.matrixWorld).toArray(pos, (from + i) * 3);
+      v.fromBufferAttribute(normal, i).applyNormalMatrix(turn).toArray(nrm, (from + i) * 3);
+    }
+    for (let i = 0, m = index ? index.count : n; i < m; i++) idx[k++] = from + (index ? index.getX(i) : i);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  return new THREE.Group().add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial()));
 }
 
 export class ModelLoader {
@@ -2693,7 +2703,7 @@ export class ModelLoader {
       // in to hide gpuMesh. Hiding it here was undone by the next viz-mode
       // change, and left the particle mask up over the model's triangles.
       r.setExternalModel(this._meshes);
-      document.getElementById('model-info').textContent = `✔ ${file.name} — ${this._meshes.length} mesh(es)`;
+      document.getElementById('model-info').textContent = `✔ ${file.name} — ${this._meshes[0].geometry.attributes.position.count} vertices`;
       document.getElementById('btn-clear-model').style.display = '';
       onLoading(true, 1, 'DONE');
     } catch (e) {
@@ -2763,7 +2773,8 @@ export class ModelLoader {
     this._render.scene.remove(model);
     meshes.forEach(m => {
       m.geometry.dispose();
-      (Array.isArray(m.material) ? m.material : [m.material]).forEach(mt => mt.dispose());
+      // On stage it wears the engine's own material (setExternalModel), which stays.
+      (Array.isArray(m.material) ? m.material : [m.material]).forEach(mt => { if (mt !== this._render.gpuMat) mt.dispose(); });
     });
     this._render.setExternalModel(null);
   }

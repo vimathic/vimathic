@@ -335,16 +335,14 @@ describe('setWireStyle — nothing leaks out of WIRE', () => {
       'the trail was switched off on the way through — setAfterglow clears the buffer on a genuine off→on');
   });
 
-  test('an imported model: remembered, nothing applied', () => {
-    // The model draws triangles through this very uniform block; the guard is
-    // setParticleStyle's, for the same reason.
+  test('an imported model takes the style, lines, body and all', () => {
     const r = makeRender({ model: true });
     r.setVizModeGPU('wireframe');
-    r.setWireStyle('hologram');
-    assert.equal(r.currentWireStyle, 'hologram');
-    assert.equal(r.U.uWireFx.value, 0);
-    assertPlainBlend(r, 'model');
-    assert.equal(fillOnStage(r), false, 'a body was built under a model that hides the mesh it outlines');
+    r.setWireStyle('hidden');
+    assert.equal(r.gpuMat.wireframe, true);
+    assert.equal(fillOnStage(r), true);
+    assert.ok(r.gpuWireFill.geometry === r.modelMeshes[0].geometry, 'the hidden-line body is the model');
+    assert.equal(r.gpuMesh.visible, false, 'the shape stayed out of it');
   });
 });
 

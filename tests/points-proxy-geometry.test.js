@@ -245,13 +245,13 @@ describe('the additive style keeps its brightness', () => {
       'the style is remembered, so its gain has to come back with it');
   });
 
-  test('an imported model owns the stage and gets no gain', () => {
+  test('an imported model in PTS gets the gain with the style', () => {
     const r = makeRender();
-    r.modelMeshes = [{ material: {} }];
+    r.modelMeshes = [new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), r.gpuMat)];
     r.setVizModeGPU('points');
     r.setParticleStyle('smoke');
-    assert.equal(r.U.uPtGain.value, 1,
-      'a model draws triangles through this uniform block — same rule as uPtStyle');
+    assert.equal(r.U.uPtGain.value, RenderEngine.PTS_GLOW_GAIN);
+    assert.ok(r.gpuPtsProxy.geometry.attributes.position === r.modelMeshes[0].geometry.attributes.position, 'the cloud is the model\'s');
   });
 });
 

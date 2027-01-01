@@ -617,8 +617,8 @@ function animate() {
   //     browsers, dt = 0 is reachable and would mute the tick counter in
   //     math-collections.js.
   // The camera keeps the same time: camera.advance() below runs its scripts and
-  // physics 60 times a second whatever the screen does. render.updateSolarSystem
-  // still advances per call. See MATHEMATICAL_ACCURACY.md, "The clock".
+  // physics 60 times a second whatever the screen does, and the planets of Solar
+  // System take dt. See MATHEMATICAL_ACCURACY.md, "The clock".
   //
   // FIX(#8) still holds: the visual clock stops under freeze, the audio clock
   // does not. `lastFrameT` updates unconditionally so STOP MOTION stays an
@@ -688,7 +688,7 @@ function animate() {
 
   // Lights + environment.
   render.updateLights(time, audio);
-  render.updateSolarSystem(audio.bass);
+  render.updateSolarSystem(audio.bass, dt);
   render.updateGlitch();
 
   // Camera. FIX(#13, r3): gate the script branch on camera.isScriptDriving()

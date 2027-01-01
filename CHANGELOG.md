@@ -287,6 +287,13 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Fixed
 
+- **An imported model follows SURF, WIRE and PTS**, with every wire and particle
+  style. It was drawn solid whatever the mode. A file of many parts is now one
+  geometry, drawn through the shape's own material. Choosing another shape while
+  a model is up no longer changes the model's picture.
+- **Solar System keeps the same time on every screen.** The planets moved one step
+  per drawn frame: half speed on a phone at 30 fps, double at 120 Hz. At 60 fps
+  nothing changes.
 - **Video memory in PTS and ROWS.** Every change of shape left the last body's
   buffers on the card for the life of the tab, 3.5 MB on average in PTS, the mode
   the app opens in. They are freed now.
