@@ -157,8 +157,8 @@ attribute float aBodyK;
 attribute vec2 aBandG;
 // DEFORM: 6 SIDES (src/six-sides.js), uSides 1: the numbered modes are read from
 // six directions. KALEIDOSCOPE (src/kaleidoscope.js), uSides 2: between mirrors;
-// uMirror is the body's middle, half height and scale. aSideN: which way the vertex faces, hard edges rounded; absent,
-// it reads zero and the vertex keeps the one direction it always had.
+// uMirror is the body's middle, half height and scale. aSideN: which way the
+// vertex faces, hard edges rounded; absent, it reads zero and the vertex keeps the one direction it always had.
 uniform int   uSides;
 uniform vec3  uSideThin;
 uniform float uSideCap;
@@ -600,8 +600,9 @@ float bandTermOfMode(vec2 xz, float a, float wi, float T, float bodyK, out float
   return bandMotion(bandAtU(u), u, xz, T, length(xz));
 }
 
-// Mirrors mirrorPoint() in src/kaleidoscope.js.
+// Mirrors mirrorPoint() in src/kaleidoscope.js, and its axes().
 vec2 mirrorPoint(vec3 p, float turn){
+  if (uSideThin.y < .5) p = uSideThin.z > .5 ? p.xzy : uSideThin.x > .5 ? p.yxz : p;
   float r = length(p.xz), y = p.y - uMirror.x;
   float a = acos(.985 * cos(uMirrors * (r > 1e-6 ? atan(p.z, p.x) : 0.))) / uMirrors;
   vec2 q = vec2(0., 1.75) + max(0., r + uMirror.y - sqrt(y * y + .04)) * uMirror.z * vec2(cos(a), sin(a));
@@ -634,8 +635,10 @@ vec3 sidesField(vec3 p, vec3 dir, float b, float t, float m, float bt, float a, 
       h = j == 0 ? y : mix(h, y, uModeBlend);
     }
     h *= 1.0 + uK1 * 1.5;
-    if (h < 0. && uSideCap < 1e6) h = -uSideCap * tanh(-h / uSideCap);
-    if (uSides == 2) return mix(dir, abs(dir), uSideThin) * h;
+    // No limit inward along a thin axis, where both faces go the same way.
+    float deep = h < 0. && uSideCap < 1e6 ? -uSideCap * tanh(-h / uSideCap) : h;
+    if (uSides == 2) return mix(dir * deep, abs(dir) * h, uSideThin);
+    h = (i == 0 ? uSideThin.x : i == 1 ? uSideThin.y : uSideThin.z) > .5 ? h : deep;
     push += s * part * h * vec3(i == 0 ? 1. : 0., i == 1 ? 1. : 0., i == 2 ? 1. : 0.);
   }
   return push;

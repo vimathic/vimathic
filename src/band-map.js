@@ -599,6 +599,10 @@ export function applyBodyShift(u, bodyK) {
  *        tie-break, and the low-confidence blend below), the gesture's rr, and
  *        the stereo tilt in bandRingValue. Passing the chart for those instead
  *        would move the rings off the body and onto an abstraction of it.
+ *        reads is for a vertex that reads the field in more than one place: a
+ *        list of { ax, az, w }, where w is the share of each (6 SIDES, where two
+ *        sides of the body meet). Without the shares the vertices on the two
+ *        sides of such a seam, neighbours on the body, took unrelated bands.
  * @returns {{u: Float32Array, r: Float32Array, tb: Float32Array, conf: number,
  *            stages: string[], body: boolean}}
  *          u ∈ [0,1] per vertex — multiply by 23 to get the band;
@@ -733,7 +737,10 @@ export function buildBandMap(field, g, extent, verts) {
   const ax = (verts.ax && verts.ax.length === V) ? verts.ax : verts.x;
   const az = (verts.az && verts.az.length === V) ? verts.az : verts.z;
   const eV = new Float32Array(V);
-  for (let i = 0; i < V; i++) eV[i] = sampleLattice(acc, g, extent, ax[i], az[i]);
+  for (const read of verts.reads ?? [{ ax, az }]) for (let i = 0; i < V; i++) {
+    const part = read.w ? read.w[i] : 1;
+    if (part > 0) eV[i] += part * sampleLattice(acc, g, extent, read.ax[i], read.az[i]);
+  }
 
   const lo = percentile(eV, 0.005), hi = percentile(eV, 0.995);
   const span = hi - lo;

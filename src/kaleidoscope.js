@@ -41,44 +41,58 @@ const WAIST = 0.2;
 
 const soft = y => Math.sqrt(y * y + WAIST * WAIST);
 
+/** The mirrors stand upright. A plate on its edge (the ring, the star) has them
+ *  across it, or its face would show two halves and no rosette. */
+const axes = thin => (thin[1] || !(thin[0] || thin[2]) ? [0, 1, 2] : thin[2] ? [0, 2, 1] : [1, 0, 2]);
+
 /** The body's measures: [middle, half height, scale], all that a vertex needs. */
-export function mirrorFrame(base) {
+export function mirrorFrame(base, thin = [0, 0, 0]) {
+  const [a, b, c] = axes(thin);
   let lo = Infinity, hi = -Infinity;
-  for (let i = 1; i < base.length; i += 3) { if (base[i] < lo) lo = base[i]; if (base[i] > hi) hi = base[i]; }
+  for (let i = b; i < base.length; i += 3) { if (base[i] < lo) lo = base[i]; if (base[i] > hi) hi = base[i]; }
   const mid = (lo + hi) / 2, half = soft((hi - lo) / 2);
   let far = 0;
-  for (let i = 0; i < base.length; i += 3) far = Math.max(far, Math.hypot(base[i], base[i + 2]) + half - soft(base[i + 1] - mid));
+  for (let i = 0; i < base.length; i += 3) far = Math.max(far, Math.hypot(base[i + a], base[i + c]) + half - soft(base[i + b] - mid));
   return [mid, half, far > REACH ? REACH / far : 1];
 }
 
-/** Where on the formula a point of the body reads. */
-export function mirrorPoint(x, y, z, [mid, half, scale], mirrors, turn, out = [0, 0]) {
+/** Where on the formula a point of the body reads, before the formula turns. `y` is along the mirrors. */
+export function mirrorPoint(x, y, z, [mid, half, scale], mirrors, out = [0, 0]) {
   const r = Math.sqrt(x * x + z * z);
   const a = Math.acos(SOFT * Math.cos(mirrors * (r > 1e-6 ? Math.atan2(z, x) : 0))) / mirrors;
   const m = Math.max(0, r + half - soft(y - mid)) * scale;
-  const u = m * Math.cos(a), v = OFF + m * Math.sin(a), c = Math.cos(turn), s = Math.sin(turn);
-  out[0] = c * u - s * v; out[1] = s * u + c * v;
+  out[0] = m * Math.cos(a); out[1] = OFF + m * Math.sin(a);
   return out;
 }
 
-/** Three numbers per vertex, as generateSidesField() gives. */
-export function generateMirrorField(fn, params = {}, base, dirs, thin, cap, frame, mirrors = 6, time = 0) {
-  const { amp = 1, freq = 1, comp = 0.5 } = params, P = { amp, freq, comp };
-  const n = base.length / 3, out = new Float32Array(n * 3), q = [0, 0], turn = TURN * time;
+/** The same for every vertex. Neither the body nor the mirrors move, so this is
+ *  worked out once and kept in `sides`, until the number of mirrors changes. */
+export function mirrorChart(base, sides, mirrors = 6) {
+  if (sides.chart?.mirrors === mirrors) return sides.chart;
+  const n = base.length / 3, u = new Float64Array(n), v = new Float64Array(n), q = [0, 0], [a, b, c] = axes(sides.thin);
+  for (let i = 0; i < n; i++) { mirrorPoint(base[i * 3 + a], base[i * 3 + b], base[i * 3 + c], sides.frame, mirrors, q); u[i] = q[0]; v[i] = q[1]; }
+  return (sides.chart = { mirrors, u, v });
+}
+
+/** Three numbers per vertex, as generateSidesField() gives. `sides`: { dirs, thin, cap, frame }. */
+export function generateMirrorField(fn, params = {}, base, sides, mirrors = 6, time = 0) {
+  const { amp = 1, freq = 1, comp = 0.5 } = params, P = { amp, freq, comp }, { dirs, thin, cap } = sides;
+  const { u, v } = mirrorChart(base, sides, mirrors), co = Math.cos(TURN * time), si = Math.sin(TURN * time);
+  const n = base.length / 3, out = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
-    mirrorPoint(base[i * 3], base[i * 3 + 1], base[i * 3 + 2], frame, mirrors, turn, q);
     let s = 0;
-    try { s = fn(q[0], q[1], time, P); } catch (_) {}
+    try { s = fn(co * u[i] - si * v[i], si * u[i] + co * v[i], time, P); } catch (_) {}
     if (!isFinite(s)) continue;
-    s = sidePush(s, cap);
-    for (let c = 0; c < 3; c++) out[i * 3 + c] = (thin[c] ? Math.abs(dirs[i * 3 + c]) : dirs[i * 3 + c]) * s;
+    const deep = sidePush(s, cap);
+    for (let c = 0; c < 3; c++) out[i * 3 + c] = thin[c] ? Math.abs(dirs[i * 3 + c]) * s : dirs[i * 3 + c] * deep;
   }
   return out;
 }
 
-/** The same places with the formula at rest, for the band map. */
-export function mirrorChart(base, frame, mirrors) {
-  const n = base.length / 3, ax = new Float32Array(n), az = new Float32Array(n), q = [0, 0];
-  for (let i = 0; i < n; i++) { mirrorPoint(base[i * 3], base[i * 3 + 1], base[i * 3 + 2], frame, mirrors, 0, q); ax[i] = q[0]; az[i] = q[1]; }
-  return { ax, az };
+/** The same places for the band map, and how far its picture of the formula has to
+ *  be moved to hold them all: with fewer than six mirrors a wedge is wide and
+ *  reaches past the edge of the usual one. */
+export function mirrorReading(base, sides, mirrors) {
+  const { u, v } = mirrorChart(base, sides, mirrors), shift = Math.max(0, OFF + REACH * Math.sin(Math.min(Math.PI / 2, Math.PI / mirrors)) - 3.5);
+  return { shift, reads: [{ ax: u, az: v.map(q => q - shift) }] };
 }

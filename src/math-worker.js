@@ -105,7 +105,7 @@ self.onmessage = ({ data }) => {
         if (mode === 'volume' ? !volume || !body : !formulaFn || (mode === 'collapse' && !body) || ((mode === 'sides' || mode === 'kaleido') && !sides)) return;
         const hf = volume ? generateVolumeFromFormula(volume.f, audioParams, gridSize, extent, time, body)
           : mode === 'sides' ? generateSidesField(formulaFn, audioParams, body, sides.dirs, sides.thin, sides.cap, time)
-          : mode === 'kaleido' ? generateMirrorField(formulaFn, audioParams, body, sides.dirs, sides.thin, sides.cap, sides.frame, data.mirrors, time)
+          : mode === 'kaleido' ? generateMirrorField(formulaFn, audioParams, body, sides, data.mirrors, time)
           : mode === 'collapse' ? generateCollapseScalarField(formulaFn, audioParams, body, time, chart ??= collapseChart(body))
           : generateSurfaceFromFormula(formulaFn, audioParams, gridSize, extent, time);
         // Echo the generation token back unchanged. The main thread uses it

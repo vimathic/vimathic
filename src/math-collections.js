@@ -5781,7 +5781,7 @@ export function applySidesField(geometry, push, basePositions, sides, along = fa
           nz = thin[2] ? Math.abs(dirs[i * 3 + 2]) : dirs[i * 3 + 2];
     const ring = bandRingValue(bandLayer, bx, bz, i);
     pos.setXYZ(i, bx + (px + nx * ring) * progress, by + py + ny * ring, bz + (pz + nz * ring) * progress);
-    if (field) field.array[i] = ring + (along ? (px * nx + py * ny + pz * nz) / Math.max(1e-3, Math.hypot(nx, ny, nz))
+    if (field) field.array[i] = ring + (along ? (px * nx + py * ny + pz * nz) / Math.max(1e-3, Math.sqrt(nx * nx + ny * ny + nz * nz))
                                               : (nx < 0 ? -px : px) + (ny < 0 ? -py : py) + (nz < 0 ? -pz : pz));
     if (band) band.array[i] = ring;
     if (bandU) bandU.array[i] = bandCoordValue(bandLayer, bx, bz, i);

@@ -34,16 +34,17 @@ export const MODE_GLSL = VS.slice(VS.indexOf('float turb('), VS.indexOf('float b
 export class GpuBandMap {
   constructor(renderer) {
     this._renderer = renderer;
-    this._fields = new Map();   // mode → Float32Array, body-independent
+    this._fields = new Map();   // mode and shift → Float32Array, body-independent
     this._maps = new Map();     // mode → Float32Array, for the current body
     this._bodyKey = '';
     this._pairKey = '';
     this._failed = false;
   }
 
-  /** The mode's heights at the reference instant, audio pinned at 0.5. */
-  _field(mode) {
-    const hit = this._fields.get(mode);
+  /** The mode's heights at the reference instant, audio pinned at 0.5. `shift`
+   *  moves the square they are taken from along z (kaleidoscope.js, mirrorReading). */
+  _field(mode, shift = 0) {
+    const key = `${mode}|${shift}`, hit = this._fields.get(key);
     if (hit) return hit;
     const g = GPU_FIELD_GRID, r = this._renderer;
     if (!this._scene) {
@@ -53,14 +54,14 @@ export class GpuBandMap {
       });
       this._mat = new THREE.RawShaderMaterial({
         glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-        uniforms: { uFieldMode: { value: 0 } },
+        uniforms: { uFieldMode: { value: 0 }, uShift: { value: 0 } },
         vertexShader: 'in vec3 position;void main(){gl_Position=vec4(position.xy,0.,1.);}',
         fragmentShader: `precision highp float;precision highp int;
-uniform int uFieldMode;out vec4 o;
+uniform int uFieldMode;uniform float uShift;out vec4 o;
 ${MODE_GLSL}
 void main(){
   vec2 xz = -${EXTENT.toFixed(1)} + ${(2 * EXTENT).toFixed(1)} * (gl_FragCoord.xy - .5) / ${(g - 1).toFixed(1)};
-  o = vec4(computeMode(uFieldMode, xz, .5, .5, .5, 0., .7, 1., 7.), 0., 0., 1.);
+  o = vec4(computeMode(uFieldMode, xz + vec2(0., uShift), .5, .5, .5, 0., .7, 1., 7.), 0., 0., 1.);
 }`,
       });
       const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this._mat);
@@ -70,6 +71,7 @@ void main(){
       this._cam = new THREE.Camera();
     }
     this._mat.uniforms.uFieldMode.value = mode;
+    this._mat.uniforms.uShift.value = shift;
     const px = new Float32Array(g * g * 4);
     const prev = r.getRenderTarget();
     try {
@@ -84,14 +86,14 @@ void main(){
     if (px[3] !== 1) throw new Error('float readback unavailable');
     const out = new Float32Array(g * g);
     for (let i = 0; i < out.length; i++) out[i] = px[i * 4];
-    this._fields.set(mode, out);
+    this._fields.set(key, out);
     return out;
   }
 
   _map(mode) {
     const hit = this._maps.get(mode);
     if (hit) return hit;
-    const { u } = buildBandMap(this._field(mode), GPU_FIELD_GRID, EXTENT, this._verts);
+    const { u } = buildBandMap(this._field(mode, this._verts.shift), GPU_FIELD_GRID, EXTENT, this._verts);
     this._maps.set(mode, u);
     return u;
   }

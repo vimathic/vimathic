@@ -119,7 +119,8 @@ export function thinAxes(base) {
 const share = c => { const a = Math.abs(c) - SIDE_EDGE; return a > 0 ? a * a : 0; };
 
 /** Outward a side goes as far as the formula says; inward no further than `cap`,
- *  where it would come out of the other side of the body. */
+ *  where it would come out of the other side of the body. Not for a thin axis:
+ *  there both faces go the same way, and a plate would lose half the wave. */
 export const sidePush = (h, cap) => (h < 0 && cap < 1e6 ? -cap * Math.tanh(-h / cap) : h);
 
 /**
@@ -133,7 +134,7 @@ export const sidePush = (h, cap) => (h < 0 && cap < 1e6 ? -cap * Math.tanh(-h / 
 export function generateSidesField(fn, params = {}, base, dirs, thin = [0, 0, 0], cap = Infinity, time = 0) {
   const { amp = 1, freq = 1, comp = 0.5 } = params, P = { amp, freq, comp };
   const n = base.length / 3, out = new Float32Array(n * 3);
-  const at = (u, v) => { let s = 0; try { s = fn(u, v, time, P); } catch (_) {} return isFinite(s) ? sidePush(s, cap) : 0; };
+  const at = (u, v, flat) => { let s = 0; try { s = fn(u, v, time, P); } catch (_) {} return !isFinite(s) ? 0 : flat ? s : sidePush(s, cap); };
   for (let i = 0; i < n; i++) {
     const x = base[i * 3], y = base[i * 3 + 1], z = base[i * 3 + 2];
     let nx = dirs[i * 3], ny = dirs[i * 3 + 1], nz = dirs[i * 3 + 2];
@@ -142,22 +143,24 @@ export function generateSidesField(fn, params = {}, base, dirs, thin = [0, 0, 0]
     nx /= l; ny /= l; nz /= l;
     const a = share(nx), b = share(ny), c = share(nz), q = Math.min(1, l) / (a + b + c);
     const sx = nx < 0 && !thin[0] ? -1 : 1, sy = ny < 0 && !thin[1] ? -1 : 1, sz = nz < 0 && !thin[2] ? -1 : 1;
-    if (a) out[i * 3]     = sx * a * q * at(z * sx, y);
-    if (b) out[i * 3 + 1] = sy * b * q * at(x, z * sy);
-    if (c) out[i * 3 + 2] = sz * c * q * at(x, y * sz);
+    if (a) out[i * 3]     = sx * a * q * at(z * sx, y, thin[0]);
+    if (b) out[i * 3 + 1] = sy * b * q * at(x, z * sy, thin[1]);
+    if (c) out[i * 3 + 2] = sz * c * q * at(x, y * sz, thin[2]);
   }
   return out;
 }
 
-/** Where on the formula each vertex mostly reads, for the band map. */
+/** Where on the formula each vertex reads, for the band map: a place for each of the
+ *  three axes and its share. A vertex between two sides belongs to both. */
 export function sideChart(base, dirs, thin = [0, 0, 0]) {
-  const n = base.length / 3, ax = new Float32Array(n), az = new Float32Array(n);
+  const n = base.length / 3, reads = [0, 1, 2].map(() => ({ ax: new Float32Array(n), az: new Float32Array(n), w: new Float32Array(n) }));
   for (let i = 0; i < n; i++) {
     const x = base[i * 3], y = base[i * 3 + 1], z = base[i * 3 + 2];
-    const nx = dirs[i * 3], ny = dirs[i * 3 + 1], nz = dirs[i * 3 + 2], a = Math.abs(nx), b = Math.abs(ny), c = Math.abs(nz);
-    if (b >= a && b >= c) { ax[i] = x; az[i] = ny < 0 && !thin[1] ? -z : z; }
-    else if (a >= c)      { ax[i] = nx < 0 && !thin[0] ? -z : z; az[i] = y; }
-    else                  { ax[i] = x; az[i] = nz < 0 && !thin[2] ? -y : y; }
+    const nx = dirs[i * 3], ny = dirs[i * 3 + 1], nz = dirs[i * 3 + 2], l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    const a = share(nx / l), b = share(ny / l), c = share(nz / l), q = 1 / (a + b + c || 1), [X, Y, Z] = reads;
+    X.ax[i] = nx < 0 && !thin[0] ? -z : z; X.az[i] = y; X.w[i] = a * q;
+    Y.ax[i] = x; Y.az[i] = ny < 0 && !thin[1] ? -z : z; Y.w[i] = b * q;
+    Z.ax[i] = x; Z.az[i] = nz < 0 && !thin[2] ? -y : y; Z.w[i] = c * q;
   }
-  return { ax, az };
+  return { reads };
 }

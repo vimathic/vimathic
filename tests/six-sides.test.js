@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { sideDirections, thinAxes, generateSidesField, sideChart, sidePush, SIDE_EDGE } from '../src/six-sides.js';
-import { getFormula, applySidesField } from '../src/math-collections.js';
+import { getFormula, applySidesField, generateSurfaceFromFormula } from '../src/math-collections.js';
+import { buildBandMap } from '../src/band-map.js';
 import { MathVisualizer } from '../src/math-visualizer.js';
 
 const P = { amp: 0.7, freq: 1, comp: 0.5 };
@@ -101,8 +102,28 @@ describe('6 SIDES', () => {
   });
 
   test('a vertex takes its band from where its own side reads the formula', () => {
-    const { ax, az } = sideChart(new Float32Array([2.5, 1, -2, 1, -2.5, 2]), new Float32Array([1, 0, 0, 0, -1, 0]));
-    assert.deepEqual([...ax, ...az], [-2, 1, 1, -2]);
+    const { reads: [X, Y, Z] } = sideChart(new Float32Array([2.5, 1, -2, 1, -2.5, 2]), new Float32Array([1, 0, 0, 0, -1, 0]));
+    assert.deepEqual([X.ax[0], X.az[0], Y.ax[1], Y.az[1]], [-2, 1, 1, -2]);
+    assert.deepEqual([...X.w, ...Y.w, ...Z.w], [1, 0, 0, 1, 0, 0]);
+  });
+
+  test('the rings do not tear where two sides meet', () => {
+    const geo = new THREE.SphereGeometry(2, 80, 60), { base, dirs, thin, n } = body(geo), ix = geo.index.array, step = [[], []];
+    const at = c => Float32Array.from({ length: n }, (_, i) => base[i * 3 + c]), dom = i => { const a = [0, 1, 2].map(c => Math.abs(dirs[i * 3 + c])); return a.indexOf(Math.max(...a)); };
+    for (const [c, k] of [['trigonometry', 'sinCos'], ['differentialEqs', 'pendulumNonLinear']]) {
+      const field = generateSurfaceFromFormula(getFormula(c, k).f, { amp: 1, freq: 1, comp: 0.5 }, 65, 3.5, 1);
+      const { u } = buildBandMap(field, 65, 3.5, { x: at(0), z: at(2), R: 3.5, ...sideChart(base, dirs, thin) });
+      for (let i = 0; i < ix.length; i += 3) step[+(dom(ix[i]) !== dom(ix[i + 1]))].push(Math.abs(u[ix[i]] - u[ix[i + 1]]) * 23);
+    }
+    const p95 = a => a.sort((x, y) => x - y)[Math.floor(a.length * 0.95)], [inside, seam] = step.map(p95);
+    // Taking only the side it faces most, a vertex was up to 15 to 20 bands of 24 away from the next one.
+    assert.ok(seam < 7 && seam < inside * 2.5, `${seam} at a seam, ${inside} elsewhere`);
+  });
+
+  test('on a plate the wave goes down as far as it goes up', () => {
+    // The disc: 0.08 thick, so the limit inward is 0.03, and it cut off the lower half of every wave.
+    const d = generateSidesField(() => -0.5, P, new Float32Array([1, 0.04, 1, 1, -0.04, 1]), new Float32Array([0, 1, 0, 0, -1, 0]), [0, 1, 0], 0.03);
+    assert.ok(near(d[1], -0.5) && near(d[4], -0.5), `${d}`);
   });
 });
 
@@ -137,13 +158,32 @@ describe('6 SIDES in the app', () => {
     assert.equal(render.gpuMesh.geometry.attributes.aSideN.count, render.gpuMesh.geometry.attributes.position.count);
   });
 
+  test('going to VOLUME lets go of the shader modes too, and a mode nobody knows is SURFACE', () => {
+    const { mv, render, U } = stage();
+    for (const go of [() => mv.setVolumeFormula('twist'), () => mv.setVolumeFn(() => ({ dx: 0, dy: 0, dz: 0 })), () => mv.setMode('volume')]) {
+      mv.setMode('surface'); mv.setMode('kaleido'); assert.equal(U.uSides.value, 2);
+      go(); assert.equal(U.uSides.value, 0); assert.equal(render.bodyReading, null);
+    }
+    mv.setMode('constructor'); assert.equal(mv._mode, 'surface');
+  });
+
+  test('a formula after a shader mode starts at once: no frame of a bare body in the last field\'s colours', () => {
+    const { mv, width } = stage();
+    mv._worker = { postMessage() {} }; mv._workerReady = true; mv._workerAnswered = true;   // one that is slow to answer
+    mv.setMode('sides'); mv.setFormula('trigonometry', 'sinCos'); mv.tick(0.1); const w = width(); assert.ok(w > 2.6);
+    mv.deactivate(); assert.ok(near(width(), 2.5));
+    mv.setFormula('trigonometry', 'sinCos'); mv.tick(0.1); assert.ok(near(width(), w, 1e-3), `${width()}`);
+  });
+
   test('the vertex program and six-sides.js say the same', () => {
     const vs = fs.readFileSync(new URL('../src/shaders.js', import.meta.url), 'utf8');
     const fn = vs.slice(vs.indexOf('vec3 sidesField('), vs.indexOf('void main(){')).replace(/\s+/g, ' ');
     assert.ok(fn.includes(`max(abs(n) - ${String(SIDE_EDGE).replace('0.', '.')}, 0.)`));
     // x side, y side, z side: where each reads the formula.
     assert.ok(fn.includes('i == 0 ? vec2(p.z * s.x, p.y) : i == 1 ? vec2(p.x, p.z * s.y) : vec2(p.x, p.y * s.z)'));
-    assert.ok(fn.includes('h = -uSideCap * tanh(-h / uSideCap)'));
+    assert.ok(fn.includes('float deep = h < 0. && uSideCap < 1e6 ? -uSideCap * tanh(-h / uSideCap) : h;'));
+    assert.ok(fn.includes('return mix(dir * deep, abs(dir) * h, uSideThin);'));
+    assert.ok(fn.includes('h = (i == 0 ? uSideThin.x : i == 1 ? uSideThin.y : uSideThin.z) > .5 ? h : deep;'));
     assert.ok(fn.includes('min(1., l) / (w.x + w.y + w.z)'));
   });
 });

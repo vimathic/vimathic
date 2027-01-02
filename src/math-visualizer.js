@@ -11,18 +11,23 @@
 //                   it by uMorphProgress and colours by it.
 //
 // Colour is a second, narrower question, and uMathMode cannot answer it: it is
-// 1 for all three CPU modes. The ramp wants the audio displacement alone, and
+// 1 for every CPU mode. The ramp wants the audio displacement alone, and
 // in Surface mode the attribute holds base + field (round 10 made the shape
 // keep its own y), so the base has to come back out. uVHField carries that one
 // bit to the shader and _syncColourSource is the only thing that writes it.
 //
-// Three deformation modes share this surface:
+// Five deformation modes share this surface:
 //   surface  — Y-only height field on a grid. Default, worker-accelerated.
 //   volume   — Full XYZ displacement from snapshotted base positions,
 //              driven by VOLUME_FORMULAS (twist, breathe, etc.).
 //   collapse — Displacement along stored vertex normals, formula
 //              evaluated in spherical (θ, φ) coords relative to centroid.
 //              Reuses the currently-active Surface formula.
+//   sides    — 6 SIDES: that formula read from six directions, each side
+//              pushed straight out (six-sides.js).
+//   kaleido  — KALEIDOSCOPE: that formula between mirrors (kaleidoscope.js).
+//              These two also work for the numbered shader modes, in the
+//              vertex program, while this object is inactive.
 //
 // ── Computation strategy ──────────────────────────────────────────────────
 // Surface mode prefers an off-thread Web Worker (math-worker.js) with
@@ -31,9 +36,8 @@
 // synchronous evaluation on the main thread. Same numeric result, just
 // blocks the render loop.
 //
-// Volume and Collapse modes always run on the main thread: their per-vertex
-// non-grid coordinates would require a different worker protocol, and the
-// formulas they use are cheaper than Surface in practice.
+// The other modes go the same way: the worker is given the body once, when it
+// changes, and answers with one value or one vector per vertex.
 //
 // ── Transition blending ───────────────────────────────────────────────────
 // When setFormula() is called while another formula is active, the current
@@ -62,7 +66,7 @@ import {
 } from './math-collections.js';
 import { BufferAttribute } from 'three';
 import { sideDirections, thinAxes, generateSidesField, sideChart } from './six-sides.js';
-import { mirrorFrame, generateMirrorField, mirrorChart } from './kaleidoscope.js';
+import { mirrorFrame, generateMirrorField, mirrorReading } from './kaleidoscope.js';
 import { buildBandMap, buildBodyCurvature, buildVertexAreas, splatToLattice, ANALYSIS_GRID } from './band-map.js';
 import { BAND_PAN_TILT } from './audio.js';
 import { bodyOf } from './body.js';
@@ -471,6 +475,8 @@ function weldWithGroups(rep, normals) {
   return out;
 }
 
+const DEFORM_MODES = ['surface', 'volume', 'collapse', 'sides', 'kaleido'];
+
 export class MathVisualizer {
   constructor(render, audio) {
     this.render      = render;
@@ -753,6 +759,7 @@ export class MathVisualizer {
     this.active     = true;
     this._pendingHF = null;
     this.render.U.uMathMode.value = 1;
+    this._syncSides();
     this._syncColourSource();
   }
 
@@ -779,6 +786,7 @@ export class MathVisualizer {
     this.active    = true;
     this._pendingHF = null;
     this.render.U.uMathMode.value = 1;
+    this._syncSides();
     this._syncColourSource();
   }
 
@@ -787,6 +795,8 @@ export class MathVisualizer {
    * @param {'surface'|'volume'|'collapse'|'sides'|'kaleido'} mode
    */
   setMode(mode) {
+    // A preset of a newer build, or a file edited by hand, may name one we do not have.
+    if (!DEFORM_MODES.includes(mode)) mode = 'surface';
     if (mode === this._mode) return;
     this._generation++;
     // FIX(collapse-bands): a DEFORM mode is a different reading of the same
@@ -979,6 +989,7 @@ export class MathVisualizer {
     this.render.U.uMathMode.value = 0;
     this._syncColourSource();
 
+    this._sidesShown = null;   // the next formula starts on a bare body again
     if (this._pristinePositions) {
       this._restorePristineToMesh();
       return;
@@ -1235,7 +1246,7 @@ export class MathVisualizer {
       this._sfStart = performance.now();
     }
 
-    const { dirs, thin, cap, frame } = this._sides, mirrors = this.render.mirrors ?? 6, mode = this._mode;
+    const { dirs, thin, cap } = this._sides, mirrors = this.render.mirrors ?? 6, mode = this._mode;
     // The rings are laid out by the rosette, and it has just changed.
     if (mode === 'kaleido' && this._mirrorsShown !== mirrors) { this._mirrorsShown = mirrors; this._invalidateBandMap(); }
     // The first field on a new body is worked out here. The mesh has just been put
@@ -1250,7 +1261,7 @@ export class MathVisualizer {
       if (asked !== 'stalled' && this._frame % this._throttle !== 0) return;
     }
     this._applySides(mode === 'kaleido'
-      ? generateMirrorField(this._formulaFn, audioParams, this._basePositions, dirs, thin, cap, frame, mirrors, t)
+      ? generateMirrorField(this._formulaFn, audioParams, this._basePositions, this._sides, mirrors, t)
       : generateSidesField(this._formulaFn, audioParams, this._basePositions, dirs, thin, cap, t));
     this._generation++;   // as in _tickSurface: an older answer must not follow this one
   }
@@ -1283,13 +1294,14 @@ export class MathVisualizer {
       // others are asked with fewer probes, for this runs while the shape is flat
       // in the middle of a morph, and on a phone every pause there is seen.
       const r = Number.isFinite(this._pristineDepth) ? this._pristineDepth : medialRadius(base, dirs, 64) * 0.7;
-      this._sides = { dirs, thin: thinAxes(base), cap: Number.isFinite(r) ? Math.max(0.02, r) : 1e9, frame: mirrorFrame(base) };
+      const thin = thinAxes(base);
+      this._sides = { dirs, thin, cap: Number.isFinite(r) ? Math.max(0.02, r) : 1e9, frame: mirrorFrame(base, thin) };
     }
-    const { dirs, thin, cap, frame } = this._sides;
+    const sides = this._sides, { dirs, thin, cap, frame } = sides;
     if (geo.attributes.aSideN?.array !== dirs) geo.setAttribute('aSideN', new BufferAttribute(dirs, 3));
     if (U?.uSideThin) { U.uSideThin.value.set(...thin); U.uSideCap.value = cap; U.uMirror.value.set(...frame); }
     // Where each vertex reads a shader mode, for that mode's band map.
-    this.render.bodyReading = { dirs, chart: (b, mirrors) => (kind === 2 ? mirrorChart(b, frame, mirrors) : sideChart(b, dirs, thin)) };
+    this.render.bodyReading = { dirs, chart: (b, mirrors) => (kind === 2 ? mirrorReading(b, sides, mirrors) : sideChart(b, dirs, thin)) };
     this.render.shareLateAttributes?.();
   }
 
@@ -2254,7 +2266,7 @@ export class MathVisualizer {
       // generateCollapseScalarField calls, on the same pristine positions their
       // baseline is snapshotted from. One source, so a map and a displacement
       // cannot describe two different charts.
-      let field, ax, az;
+      let field, ax, az, reads;
       if (mode === 'collapse' || mode === 'volume') {
         const chart = collapseChart(base);
         ax = new Float32Array(V); az = new Float32Array(V);
@@ -2273,13 +2285,14 @@ export class MathVisualizer {
                            ax, az, ANALYSIS_GRID, FIELD_EXTENT)
           : generateCollapseAnalysisField(fn, P, ANALYSIS_GRID, BAND_MAP_REF_TIME);
       } else {
-        field = generateSurfaceFromFormula(fn, P, ANALYSIS_GRID, FIELD_EXTENT, BAND_MAP_REF_TIME);
-        // 6 SIDES reads that same field, each vertex where its own side does, and
+        // 6 SIDES reads that same field, each vertex where its own sides do, and
         // KALEIDOSCOPE where its mirrors send it.
+        let shift = 0;
         if (this._sides?.dirs.length === base.length) {
-          if (mode === 'sides') ({ ax, az } = sideChart(base, this._sides.dirs, this._sides.thin));
-          if (mode === 'kaleido') ({ ax, az } = mirrorChart(base, this._sides.frame, this.render.mirrors ?? 6));
+          if (mode === 'sides') ({ reads } = sideChart(base, this._sides.dirs, this._sides.thin));
+          if (mode === 'kaleido') ({ reads, shift } = mirrorReading(base, this._sides, this.render.mirrors ?? 6));
         }
+        field = generateSurfaceFromFormula(shift ? (u, v, t, p) => fn(u, v + shift, t, p) : fn, P, ANALYSIS_GRID, FIELD_EXTENT, BAND_MAP_REF_TIME);
       }
       // The SAME curvature array the shader was handed in aBodyK — measured
       // once in _capturePristine, spent twice. Two independent measurements of
@@ -2287,7 +2300,7 @@ export class MathVisualizer {
       // was updated, and the symptom would be the CPU and GPU paths laying the
       // spectrum out differently on one shape under one slider.
       const k = (this._bodyCurv && this._bodyCurv.length === V) ? this._bodyCurv : null;
-      const { u, r, tb } = buildBandMap(field, ANALYSIS_GRID, FIELD_EXTENT, { x, z, R, k, ax, az, w: this._vertexAreas });
+      const { u, r, tb } = buildBandMap(field, ANALYSIS_GRID, FIELD_EXTENT, { x, z, R, k, ax, az, reads, w: this._vertexAreas });
       this._bandMap = u;
       this._bandMapR = r;
       this._bandMapTb = tb;

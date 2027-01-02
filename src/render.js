@@ -459,12 +459,13 @@ function _makeClouds(name, lod) {
 // 1.45.
 //
 // How much that clearance is really worth depends on the viz mode, and the
-// honest answer is "all of it, except in two modes". Both surface paths displace
+// honest answer is "all of it, in Surface mode". Both of its paths displace
 // in Y only (shaders.js writes `pos.y = …` and never touches x/z), so the sun's
 // footprint in the orbital plane is pinned at 1.2 no matter what the formula or
 // the music does — it grows tall, not wide. Collapse mode is the exception:
 // applyCollapseField() moves every vertex along its own normal, which on a
-// sphere is radial, and Volume mode displaces in all three axes. There a loud
+// sphere is radial, and Volume, 6 Sides and Kaleidoscope displace in all three
+// axes. There a loud
 // formula can push the surface past 1.4653 and swallow Mercury for as long as
 // the peak happens to point at it. That is left alone deliberately — clamping
 // the user's surface because of where a planet is would be the stranger
