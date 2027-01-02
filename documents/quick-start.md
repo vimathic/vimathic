@@ -50,6 +50,8 @@ That's enough to get a feel for what the system can do. See the **Hotkeys** tab 
 
 The control panel in the bottom-right corner exposes the main knobs — on narrow screens it becomes a full-width sheet along the bottom edge:
 
+> **The panel opens in the Glass skin, which uses shorter names.** These pages call the controls by their names in the **Original** skin: *Shader Mode* is **Formula** in Glass, *Wave Intensity* is **Wave**, *Spectrum Rings* is **Rings**, *Formula Detail* and *Phase* are **Detail** and **Phase**, *Shader Knobs* are **Knob 1** to **4**. STOP MOTION, STARS, TOGGLE GRID and NIGHT stand together under **Scene** instead of the FPS row. **Panel Skin**, near the bottom of the panel, switches between Original, Golden and Glass.
+
 - **Visual Style** — Surface / Wireframe / Points rendering modes.
 - **Shape** — Pyramid, Sphere, Torus, Icosahedron, and others. The mesh that the math deforms.
 - **Math Formula / GPU Shader** — the equation driving the animation. 192 CPU formulas + 38 GPU shaders.

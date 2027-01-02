@@ -982,6 +982,14 @@
 #audio-src-box, #output-box { overflow-y:auto; overscroll-behavior:contain; }
 #as-header, #out-header, #film-head { position:sticky; top:0; z-index:2; background:rgb(4,4,22); }
 
+/* The panel waits for its skin (src/ui/panel-skin.js sets data-skin). The page is
+   painted before the app has loaded, and it showed Original for that while and
+   then faded into the skin. An animation and not a plain rule: if the app never
+   starts, the panel comes up by itself. */
+#controls-panel:not([data-skin]){animation:panel-wait 10s}
+#controls-panel:not([data-skin=on]), #controls-panel:not([data-skin=on]) *{transition:none!important}
+@keyframes panel-wait{from,to{visibility:hidden}}
+
 /* ── Panel skins: Golden ──────────────────────────────────────────────────────
    Everything under .sk is for the skins of src/ui/panel-skin.js; without that
    class the panel is Original, as written above.
@@ -1931,9 +1939,9 @@ body.nightly #controls-panel.glass{--ink:#a9a9b2;--ink2:#8a8a94;--line:rgba(255,
     <!-- How this panel looks (src/ui/panel-skin.js). Not part of a preset. -->
     <div class="cg" id="panel-skin-row" style="margin-top:8px"><label>Panel Skin</label>
       <select id="panel-skin-sel" aria-label="Panel Skin" title="How this panel looks and is laid out. Remembered in this browser, not in presets">
-        <option value="original" selected>Original</option>
+        <option value="original">Original</option>
         <option value="golden">Golden</option>
-        <option value="glass">Glass</option>
+        <option value="glass" selected>Glass</option>
       </select></div>
 
     <!-- ── Advanced section (collapsed by default) ────────────────────── -->

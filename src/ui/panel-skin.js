@@ -14,6 +14,8 @@
 // loading somebody's look must not rearrange the panel under the cursor.
 
 export const PANEL_SKINS = ['original', 'golden', 'glass'];
+/** What a browser that has not chosen yet opens with. */
+export const DEFAULT_SKIN = 'glass';
 const KEY = 'vimathic_panel_skin';
 
 // By the control they stand beside. The rows are narrower there.
@@ -139,7 +141,7 @@ export function bindPanelSkin(panel = $('controls-panel'), store = () => globalT
   }
 
   function wear(name) {
-    const skin = PANEL_SKINS.includes(name) ? name : PANEL_SKINS[0];
+    const skin = PANEL_SKINS.includes(name) ? name : DEFAULT_SKIN;
     unfold();
     while (undo.length) undo.pop()();
     panel.classList.remove('sk', ...PANEL_SKINS);
@@ -164,5 +166,10 @@ export function bindPanelSkin(panel = $('controls-panel'), store = () => globalT
     select.blur();
   });
   wear(saved());
+  // Dressed and shown while its transitions are off, or it would fade from
+  // Original and its buttons come up after it; the transitions are for later.
+  panel.dataset.skin = 'shown';
+  void panel.offsetWidth;
+  panel.dataset.skin = 'on';
   return wear;
 }

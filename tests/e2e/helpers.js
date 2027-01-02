@@ -45,3 +45,12 @@ export async function revealControl(page, selector) {
   }
   await expect(page.locator(selector)).toBeVisible();
 }
+
+/**
+ * Open the app in a given panel skin, as a browser that has chosen it. The app
+ * opens in Glass; a spec about the layout or the headings of index.html itself
+ * is about Original. Call before page.goto(); a choice made later survives reloads.
+ */
+export const openInSkin = (page, skin) => page.addInitScript(s => {
+  if (!localStorage.getItem('vimathic_panel_skin')) localStorage.setItem('vimathic_panel_skin', s);
+}, skin);

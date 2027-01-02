@@ -25,7 +25,7 @@ import { test, expect } from '@playwright/test';
 // dom.js has a Node guard so `document` access is skipped on this side —
 // only REQUIRED_IDS / OPTIONAL_IDS arrays are evaluated at import time.
 import { REQUIRED_IDS } from '../../src/dom.js';
-import { revealControl } from './helpers.js';
+import { revealControl, openInSkin } from './helpers.js';
 
 // ── Suppress first-launch About modal in all tests ──────────────────────────
 // The About modal opens automatically on first visit until 'vimathic_about_seen'
@@ -399,41 +399,50 @@ test.describe('Formula knobs', () => {
     heading: page.locator('#shader-knobs-wrap > div.xp:not(.cg)'),
   });
 
-  test('the knobs take the pair\'s place on a numbered shader, and give it back on a formula', async ({ page }) => {
-    const errors = [];
-    page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
-    await page.goto('/');
-    await expect(page.locator('body > canvas')).toBeVisible();
-    const b = banks(page);
+  for (const skin of ['glass', 'original']) {
+    test('the knobs take the pair\'s place on a numbered shader, and give it back on a formula, in ' + skin, async ({ page }) => {
+      await openInSkin(page, skin);
+      const errors = [];
+      page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
+      await page.goto('/');
+      await expect(page.locator('body > canvas')).toBeVisible();
+      const b = banks(page);
 
-    // Boot is differentialEqs/pendulumNonLinear — a CPU formula, so the pair
-    // is up and the knobs are not. This half is also the control: a slot that
-    // always showed the knobs would pass the half below.
-    await expect(b.detail).toBeVisible();
-    await expect(b.phase).toBeVisible();
-    await expect(b.k0).toBeHidden();
-    await expect(b.heading).toBeHidden();
+      // Boot is differentialEqs/pendulumNonLinear — a CPU formula, so the pair
+      // is up and the knobs are not. This half is also the control: a slot that
+      // always showed the knobs would pass the half below.
+      await expect(b.detail).toBeVisible();
+      await expect(b.phase).toBeVisible();
+      await expect(b.k0).toBeHidden();
+      await expect(b.heading).toBeHidden();
 
-    await pick(page, '0');                                     // 1. Bass Reactive Waves
-    // No revealControl anywhere in this test: the point of the move is that
-    // they are reachable with ADVANCED shut.
-    await expect(b.k0).toBeVisible();
-    await expect(b.k3).toBeVisible();
-    await expect(b.heading).toBeVisible();
-    await expect(b.heading).toContainText('SHADER KNOBS');
-    await expect(b.detail).toBeHidden();
-    await expect(b.phase).toBeHidden();
-    await expect(page.locator('details.adv-section')).toHaveJSProperty('open', false);
+      await pick(page, '0');                                     // 1. Bass Reactive Waves
+      // No revealControl anywhere in this test: the point of the move is that
+      // they are reachable with ADVANCED shut.
+      await expect(b.k0).toBeVisible();
+      await expect(b.k3).toBeVisible();
+      if (skin === 'original') {
+        await expect(b.heading).toBeVisible();
+        await expect(b.heading).toContainText('SHADER KNOBS');
+      } else {
+        // Glass names each row instead of heading the four.
+        await expect(page.locator('#shader-knobs-wrap .cg', { has: b.k0 })).toContainText('Knob 1');
+      }
+      await expect(b.detail).toBeHidden();
+      await expect(b.phase).toBeHidden();
+      await expect(page.locator('details.adv-section')).toHaveJSProperty('open', false);
 
-    await pick(page, 'm:differentialEqs:pendulumNonLinear');
-    await expect(b.detail).toBeVisible();
-    await expect(b.k0).toBeHidden();
-    await expect(b.heading).toBeHidden();
+      await pick(page, 'm:differentialEqs:pendulumNonLinear');
+      await expect(b.detail).toBeVisible();
+      await expect(b.k0).toBeHidden();
+      await expect(b.heading).toBeHidden();
 
-    expect(errors, errors.join(' | ')).toEqual([]);
-  });
+      expect(errors, errors.join(' | ')).toEqual([]);
+    });
+  }
 
   test('a session saved on a numbered shader boots with the knobs up', async ({ page }) => {
+    await openInSkin(page, 'original');   // the heading is its
     // bootPersist runs AFTER bindControls, so the bind-time sync cannot be what
     // gets this right: it is applyState's call. Seeded before any app script,
     // with nothing but the selection, so nothing else can be the reason.
@@ -469,6 +478,7 @@ test.describe('Formula knobs', () => {
   });
 
   test('over a formula, APPLYing your own shader puts the knobs beside the pair; the editor\'s RESET takes them away', async ({ page }) => {
+    await openInSkin(page, 'original');   // the heading is its
     await page.goto('/');
     await expect(page.locator('body > canvas')).toBeVisible();
     const b = banks(page);
