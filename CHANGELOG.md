@@ -21,7 +21,8 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
   `documents/cymatics.md`.
 - **🎬 FILM**: a video of the clip or the current look, made frame by frame, with
   the track if asked. MP4 or WebM. See `documents/recording.md`.
-- **Panel Skin**: Original, Golden or Glass.
+- **Panel Skin**: Original, Golden or Glass. The app opens in Glass; a skin
+  already chosen in a browser stays.
 - **🔄 Top Flip** — a Camera Programmer preset: the camera looks straight down
   at the centre and turns slowly about the axis; every 30 seconds it flips to
   straight up from below, and back.

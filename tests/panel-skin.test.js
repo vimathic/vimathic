@@ -4,17 +4,18 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { PANEL_SKINS } from '../src/ui/panel-skin.js';
+import { PANEL_SKINS, DEFAULT_SKIN } from '../src/ui/panel-skin.js';
 
 const read = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const html = read('index.html'), src = read('src/ui/panel-skin.js');
 const table = name => new RegExp(`const ${name} = \\{([\\s\\S]*?)\\n\\};`).exec(src)[1];
 
 describe('panel skins', () => {
-  test('the list offers each skin, Original first and chosen', () => {
+  test('the list offers each skin, Original first, and shows the one the app opens with', () => {
     const list = /<select id="panel-skin-sel"[\s\S]*?<\/select>/.exec(html)[0];
     assert.deepEqual([...list.matchAll(/value="(\w+)"/g)].map(m => m[1]), PANEL_SKINS);
-    assert.match(list, /value="original" selected/);
+    assert.deepEqual([...list.matchAll(/value="(\w+)" selected/g)].map(m => m[1]), [DEFAULT_SKIN]);
+    assert.equal(DEFAULT_SKIN, 'glass');
   });
   test('every control and heading a skin renames is in the panel', () => {
     const ids = [...table('NAMES').matchAll(/'([\w-]+)':/g)].map(m => m[1]);
@@ -30,6 +31,11 @@ describe('panel skins', () => {
     for (const [, sel] of css.slice(css.indexOf('#')).matchAll(/([^{}]+)\{[^{}]*\}/g))
       for (const one of sel.replace(/@media\([^)]*\)/, '').split(/,(?![^(]*\))/)) if (one.trim())
         assert.match(one, /#controls-panel\.(sk|glass)/, one.trim());
+  });
+  test('the panel is not seen before it has its skin, and is not lost if the app never starts', () => {
+    assert.match(html, /#controls-panel:not\(\[data-skin\]\)\{animation:panel-wait \d+s\}/);
+    assert.match(html, /@keyframes panel-wait\{from,to\{visibility:hidden\}\}/);
+    assert.match(src, /wear\(saved\(\)\);[\s\S]*dataset\.skin = 'shown';\s*void panel\.offsetWidth;\s*panel\.dataset\.skin = 'on';/);
   });
   test('nothing here stops an app whose storage is blocked, or a browser without :has()', () => {
     assert.doesNotMatch(src, /=\s*globalThis\.localStorage\b/, 'reading it throws, and outside a try that ended the boot');

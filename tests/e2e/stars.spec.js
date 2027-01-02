@@ -38,7 +38,7 @@
 // easily, and the three text buttons get a 32 px touch height.
 
 import { test, expect } from '@playwright/test';
-import { revealControl } from './helpers.js';
+import { revealControl, openInSkin } from './helpers.js';
 
 // Real scrollbars for every test in this file. Only the geometry block needs
 // them; the STARS tests click, reload and read localStorage, and a scrollbar
@@ -139,6 +139,7 @@ test.describe('FPS row geometry', () => {
   for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     test(`STOP MOTION, STARS and TOGGLE GRID fit the row at ${width}x${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await openInSkin(page, 'original');   // elsewhere the three are not in this row
       await page.goto('/');
       await expect(page.locator('body > canvas')).toBeVisible();
 
