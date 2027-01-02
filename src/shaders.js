@@ -155,6 +155,13 @@ attribute float aBodyK;
 // (current, next) band coordinate of a GPU mode, plus one; 0 when there is no
 // map. Built by src/gpu-band-map.js with the same law the CPU formulas use.
 attribute vec2 aBandG;
+// DEFORM: 6 SIDES (src/six-sides.js). uSides 1: the numbered modes are read from
+// six directions. aSideN: which way the vertex faces, hard edges rounded; absent,
+// it reads zero and the vertex keeps the one direction it always had.
+uniform int   uSides;
+uniform vec3  uSideThin;
+uniform float uSideCap;
+attribute vec3 aSideN;
 // 1 while the points proxy is the thing being drawn, 0 otherwise — set beside
 // uPointSize in setVizModeGPU, for the same reason and with the same lifetime.
 // It cannot be inferred inside the shader: uPtStyle is 0 both outside PTS and
@@ -574,8 +581,13 @@ float bandTermOfMode(vec2 xz, float a, float wi, float T, float bodyK, out float
     // The body's shift is already in it: buildBandMap applies it.
     u = mix(aBandG.x, aBandG.y, uModeBlend) - 1.;
   } else {
-    u = bandCoordOfMode(uMode, xz, a, wi);
-    if (uModeBlend > 0.) u = mix(u, bandCoordOfMode(uModeNext, xz, a, wi), uModeBlend);
+    // One call for the pair: every call site is another copy of the ladder.
+    u = 0.;
+    for (int j = 0; j < 2; j++) {
+      if (j == 1 && uModeBlend <= 0.) break;
+      float c = bandCoordOfMode(j == 0 ? uMode : uModeNext, xz, a, wi);
+      u = j == 0 ? c : mix(u, c, uModeBlend);
+    }
     u = clamp(u + (4.0 / 23.0) * bodyK, 0., 1.);
   }
   // Handed back rather than recomputed by the caller: the coordinate costs
@@ -583,6 +595,35 @@ float bandTermOfMode(vec2 xz, float a, float wi, float T, float bodyK, out float
   // displacement used. Two evaluations would be two layouts on one body.
   uOut = u;
   return bandMotion(bandAtU(u), u, xz, T, length(xz));
+}
+
+// ── 6 SIDES ──────────────────────────────────────────────────────────────────
+// The mode's height read where each of the sides a vertex faces would read it,
+// and pushed along that side's axis. Mirrors generateSidesField() in
+// src/six-sides.js, where the why is; the numbers must stay the same in both.
+// Most vertices face one side only and pay for one evaluation, as they did.
+vec3 sidesField(vec3 p, vec3 dir, float b, float t, float m, float bt, float a, float wi, float T){
+  float l = length(dir);
+  vec3 n = dir / l, w = max(abs(n) - .3, 0.);
+  w *= w;
+  w *= min(1., l) / (w.x + w.y + w.z);
+  vec3 s = vec3(n.x < 0. && uSideThin.x < .5 ? -1. : 1., n.y < 0. && uSideThin.y < .5 ? -1. : 1., n.z < 0. && uSideThin.z < .5 ? -1. : 1.);
+  vec3 push = vec3(0.);
+  for (int i = 0; i < 3; i++) {
+    float part = i == 0 ? w.x : i == 1 ? w.y : w.z;
+    if (part <= 0.) continue;
+    vec2 q = i == 0 ? vec2(p.z * s.x, p.y) : i == 1 ? vec2(p.x, p.z * s.y) : vec2(p.x, p.y * s.z);
+    float h = 0.;
+    for (int j = 0; j < 2; j++) {
+      if (j == 1 && uModeBlend <= 0.) break;
+      float y = computeMode(j == 0 ? uMode : uModeNext, q * (1.0 + uK0 * 2.0), b, t, m, bt, a, wi, T);
+      h = j == 0 ? y : mix(h, y, uModeBlend);
+    }
+    h *= 1.0 + uK1 * 1.5;
+    if (h < 0. && uSideCap < 1e6) h = -uSideCap * tanh(-h / uSideCap);
+    push += s * part * h * vec3(i == 0 ? 1. : 0., i == 1 ? 1. : 0., i == 2 ? 1. : 0.);
+  }
+  return push;
 }
 
 void main(){
@@ -607,7 +648,22 @@ void main(){
   // is a real answer. Both branches overwrite it when there is one.
   float bandU=-1.;
 
-  if(uMathMode==0){
+  if(uSides==1 && uMathMode==0 && dot(aSideN, aSideN) > 0.){
+    vec3 n6 = mix(aSideN, abs(aSideN), uSideThin);
+    vec3 d6 = sidesField(pos, aSideN, b, t, m, bt, a, wi, T + uK2 * 6.2831853);
+    float ring6 = 0.;
+    if (uBandDepth > 0.) {
+      // The layout by the formula comes ready in aBandG; without it, by radius.
+      bool own6 = uBandMode == 1 && aBandG.x > 0.;
+      bandU = own6 ? mix(aBandG.x, aBandG.y, uModeBlend) - 1. : length(pos.xz) / max(uBandR, 1e-3);
+      ring6 = (own6 ? bandMotion(bandAtU(bandU), bandU, pos.xz, T, length(pos.xz)) : bandAtU(bandU)) * uBandDepth;
+    }
+    bandHere = ring6;
+    // The ramp reads how far the vertex went out, whichever way out is.
+    vH = (dot(d6, vec3(n6.x < 0. ? -1. : 1., n6.y < 0. ? -1. : 1., n6.z < 0. ? -1. : 1.)) + ring6) * uMorphProgress;
+    d6 += n6 * ring6;
+    pos = vec3(pos.x + d6.x * uMorphProgress, (pos.y + d6.y) * uMorphProgress, pos.z + d6.z * uMorphProgress);
+  } else if(uMathMode==0){
     // GPU mode: compute both current and next, blend between them
     // Knob 1 (uK0) — SCALE. One sweep takes the field from its shipped size to
     // three times finer. It multiplies the coordinate rather than any mode's

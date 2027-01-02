@@ -15,6 +15,10 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Added
 
+- **Deform Mode: 6 Sides.** The formula is shown to the body from above, from
+  below and from the four sides, and every side is pushed straight outward.
+  Surface shows it from above only, so walls had stripes instead of a relief.
+  Works for the formulas and for the numbered GPU shaders.
 - **Cymatics** (hotkey M): the sound draws its own figure, with no formula. Two
   views: a portrait of the sound wave, and a **Chladni plate**, where sand on a
   simulated sheet of metal finds the figure by itself and answers to touch. See

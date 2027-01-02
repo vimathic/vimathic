@@ -55,10 +55,13 @@ import {
   generateCollapseAnalysisField,
   volumeMagnitudeAtVertices,
   applyCollapseField,
+  applySidesField,
   VOLUME_FORMULAS,
   catalogueEntry,
   FIELD_EXTENT,
 } from './math-collections.js';
+import { BufferAttribute } from 'three';
+import { sideDirections, thinAxes, generateSidesField, sideChart } from './six-sides.js';
 import { buildBandMap, buildBodyCurvature, buildVertexAreas, splatToLattice, ANALYSIS_GRID } from './band-map.js';
 import { BAND_PAN_TILT } from './audio.js';
 import { bodyOf } from './body.js';
@@ -278,14 +281,14 @@ function positionGroups(positions) {
  * the meshes run to 26 000 vertices; the sample is deterministic (a fixed
  * stride), so the answer does not wander between runs.
  */
-function medialRadius(positions, normals) {
+function medialRadius(positions, normals, sources = 400) {
   const n = positions.length / 3;
   if (n < 8) return Infinity;
   // Sources are sampled; CANDIDATES are not. A torus knot's strands pass each
   // other closer than its own tube is thick, and a strided candidate list walks
   // straight past that: with both sides sampled the knot measured 0.509 and
   // still inverted on 70 of the 192 kernels at the reachable over-drive.
-  const stride = Math.max(1, Math.floor(n / 400));
+  const stride = Math.max(1, Math.floor(n / sources));
   let best = Infinity;
   for (let i = 0; i < n; i += stride) {
     const px = positions[i * 3], py = positions[i * 3 + 1], pz = positions[i * 3 + 2];
@@ -780,7 +783,7 @@ export class MathVisualizer {
 
   /**
    * Switch deformation mode without changing the formula.
-   * @param {'surface'|'volume'|'collapse'} mode
+   * @param {'surface'|'volume'|'collapse'|'sides'} mode
    */
   setMode(mode) {
     if (mode === this._mode) return;
@@ -849,8 +852,7 @@ export class MathVisualizer {
     // announced (e.g. very early boot) skip the restore harmlessly.
     if (this._pristinePositions) {
       this._restorePristineToMesh();
-    } else if ((this._mode === 'volume' || this._mode === 'collapse') &&
-               this._basePositions) {
+    } else if (this._mode !== 'surface' && this._basePositions) {
       // Legacy fallback for the early-boot case: if pristine wasn't
       // captured but we have a basePositions from a previous mode entry,
       // use that. Rarely hits in practice — onShapeChange fires from the
@@ -858,10 +860,10 @@ export class MathVisualizer {
       this._restoreBasePositions();
     }
 
-    if (mode === 'volume' || mode === 'collapse') {
-      this._snapshotBasePositions();
-    }
+    if (mode !== 'surface') this._snapshotBasePositions();
     this._mode = mode;
+    this._sidesShown = null;
+    this._syncSides();
     this._syncColourSource();
   }
 
@@ -905,9 +907,8 @@ export class MathVisualizer {
     // refresh _basePositions from the new pristine. Without this, the
     // current mode's next tick would either bail (no baseline) or
     // displace from stale baseline of the previous shape.
-    if (this._mode === 'volume' || this._mode === 'collapse') {
-      this._snapshotBasePositions();
-    }
+    if (this._mode !== 'surface') this._snapshotBasePositions();
+    this._syncSides();
 
     // The pristine snapshot the colour ramp subtracts is the one just taken,
     // so re-state which value the ramp should read. This is the call that
@@ -1063,6 +1064,10 @@ export class MathVisualizer {
       this._tickCollapse(time);
       return;
     }
+    if (this._mode === 'sides') {
+      this._tickSides(time);
+      return;
+    }
     this._tickSurface(time);
   }
 
@@ -1177,25 +1182,106 @@ export class MathVisualizer {
     return this._collapseStrength * (this.render.U.uMorphProgress?.value ?? 1.0);
   }
 
+  /** A formula that starts again does so as a crossfade from what is shown. */
+  _mixSeam(sf) {
+    if (!this._replay) return sf;
+    const from = this._sfFrom, k = from ? (performance.now() - this._sfStart) / this._blendDuration : 1;
+    if (k >= 1 || from.length !== sf.length) this._sfFrom = null;
+    else { const e = easeInOutCubic(k); sf = sf.map((v, i) => from[i] + (v - from[i]) * e); }
+    if (this._sfShown?.length !== sf.length) this._sfShown = new Float32Array(sf.length);
+    this._sfShown.set(sf);
+    return sf;
+  }
+
   _applyCollapse(sf) {
-    if (this._replay) {
-      const from = this._sfFrom, k = from ? (performance.now() - this._sfStart) / this._blendDuration : 1;
-      if (k >= 1 || from.length !== sf.length) this._sfFrom = null;
-      else { const e = easeInOutCubic(k); sf = sf.map((v, i) => from[i] + (v - from[i]) * e); }
-      if (this._sfShown?.length !== sf.length) this._sfShown = new Float32Array(sf.length);
-      this._sfShown.set(sf);
-    }
+    sf = this._mixSeam(sf);
     applyCollapseField(
       bodyOf(this.render).geometry, sf,
       this._basePositions, this._baseNormals, this._collapseNow(), this._bandLayer(), this._liveNormals()
     );
   }
 
-  /** Give the worker the body Collapse and Volume evaluate at, once per body. */
+  /** Give the worker the body Collapse, Volume and 6 Sides evaluate at, once per
+   *  body; 6 Sides needs to know which way it faces as well. */
   _tellWorkerBody() {
-    if (!this._workerReady || !this._worker || this._workerBody === this._basePositions) return;
-    this._workerBody = this._basePositions;
-    this._worker.postMessage({ type: 'body', base: this._basePositions });
+    const sides = this._mode === 'sides' ? this._sides : null;
+    if (!this._workerReady || !this._worker ||
+        (this._workerBody === this._basePositions && (!sides || this._workerSides === sides))) return;
+    this._workerBody  = this._basePositions;
+    this._workerSides = sides;
+    this._worker.postMessage({ type: 'body', base: this._basePositions, sides });
+  }
+
+  /**
+   * 6 Sides tick: the active Surface formula shown from above, from below and
+   * from the four sides, each pushing straight out. See six-sides.js.
+   */
+  _tickSides(time) {
+    if (!this._formulaFn || !this._basePositions || !this._sides) return;
+
+    this._frame++;
+    if (this._pendingHF) {
+      const push = this._pendingHF;
+      this._pendingHF = null;
+      this._applySides(push);
+    }
+
+    const audioParams = this._formulaParams();
+    const t = this._formulaClock(time + this.audio.beatInt * 0.3);
+    if (this._passedSeam(t) && this._sfShown) {
+      this._sfFrom  = Float32Array.from(this._sfShown);
+      this._sfStart = performance.now();
+    }
+
+    const { dirs, thin, cap } = this._sides;
+    // The first field on a new body is worked out here. The mesh has just been put
+    // back bare, aField still holds the last mode's, and that pair stayed on screen
+    // until the worker answered.
+    const first = this._sidesShown !== dirs;
+    this._sidesShown = dirs;
+    if (!first) {
+      this._tellWorkerBody();
+      const asked = this._askWorker({ mode: 'sides', time: t, audioParams });
+      if (asked === 'done') return;
+      if (asked !== 'stalled' && this._frame % this._throttle !== 0) return;
+    }
+    this._applySides(generateSidesField(this._formulaFn, audioParams, this._basePositions, dirs, thin, cap, t));
+    this._generation++;   // as in _tickSurface: an older answer must not follow this one
+  }
+
+  _applySides(push) {
+    applySidesField(bodyOf(this.render).geometry, this._mixSeam(push), this._basePositions, this._sides,
+                    this.render.U.uMorphProgress?.value ?? 1.0, this._bandLayer(), this._liveNormals());
+  }
+
+  /**
+   * Bring 6 SIDES in line with the mode and the body: which way every vertex
+   * faces, for the tick above and, as an attribute, for the shader modes, which
+   * are drawn while this object is inactive. Called where the mesh has just been
+   * put back to its undisplaced self, so the normals read here are the body's.
+   */
+  _syncSides() {
+    const U = this.render.U, on = this._mode === 'sides';
+    if (U?.uSides) U.uSides.value = on ? 1 : 0;
+    const base = this._pristinePositions ?? this._basePositions;
+    if (!on || !base) return;
+    const geo = bodyOf(this.render).geometry, n = geo.attributes.position.count;
+    if (base.length !== n * 3) return;
+    if (this._sidesOf !== base) {
+      this._sidesOf = base;
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      const index = geo.index ? geo.index.array : null;
+      const dirs = sideDirections(base, geo.attributes.normal.array, positionGroups(base), index);
+      // How far in a side may go. Smooth bodies have been measured already; the
+      // others are asked with fewer probes, for this runs while the shape is flat
+      // in the middle of a morph, and on a phone every pause there is seen.
+      const r = Number.isFinite(this._pristineDepth) ? this._pristineDepth : medialRadius(base, dirs, 64) * 0.7;
+      this._sides = { dirs, thin: thinAxes(base), cap: Number.isFinite(r) ? Math.max(0.02, r) : 1e9 };
+    }
+    const { dirs, thin, cap } = this._sides;
+    if (geo.attributes.aSideN?.array !== dirs) geo.setAttribute('aSideN', new BufferAttribute(dirs, 3));
+    if (U?.uSideThin) { U.uSideThin.value.set(...thin); U.uSideCap.value = cap; }
+    this.render.shareLateAttributes?.();
   }
 
   /** Volume tick: full XYZ displacement from base positions. */
@@ -1407,6 +1493,7 @@ export class MathVisualizer {
     this._worker     = w;
     this._workerBusy = false;
     this._workerBody = null;
+    this._workerSides = null;
     this._bindWorker();
     if (this._collId) w.postMessage({ type: 'setFormula', collectionId: this._collId, formulaKey: this._formulaKey });
     return true;
@@ -1539,7 +1626,9 @@ export class MathVisualizer {
     // and 0 is the shader path.
     const geo    = bodyOf(this.render)?.geometry;
     const hasFld = !!(geo?.attributes?.aField && pos && geo.attributes.aField.array.length === pos.count);
-    u.value = (this.active && this._mode === 'surface' && based) ? (hasFld ? 2 : 1) : 0;
+    // 6 Sides writes aField as Surface does; Volume and Collapse colour by height.
+    u.value = (this.active && this._mode === 'surface' && based) ? (hasFld ? 2 : 1)
+            : (this.active && this._mode === 'sides' && hasFld) ? 2 : 0;
   }
 
   // ── Private — volume / collapse helpers ──────────────────────────────────
@@ -2176,6 +2265,8 @@ export class MathVisualizer {
           : generateCollapseAnalysisField(fn, P, ANALYSIS_GRID, BAND_MAP_REF_TIME);
       } else {
         field = generateSurfaceFromFormula(fn, P, ANALYSIS_GRID, FIELD_EXTENT, BAND_MAP_REF_TIME);
+        // 6 SIDES reads that same field, each vertex where its own side does.
+        if (mode === 'sides' && this._sides?.dirs.length === base.length) ({ ax, az } = sideChart(base, this._sides.dirs, this._sides.thin));
       }
       // The SAME curvature array the shader was handed in aBodyK — measured
       // once in _capturePristine, spent twice. Two independent measurements of

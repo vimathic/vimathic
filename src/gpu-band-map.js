@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { VS } from './shaders.js';
 import { buildBandMap, buildVertexAreas } from './band-map.js';
+import { sideChart } from './six-sides.js';
 
 /** 65 (the CPU lattice) aliases the finest modes: k = 25 is 2.3 samples per
  *  wave. At 193 the layout stops moving: 257 differs by under 1 band of 24. */
@@ -102,12 +103,16 @@ void main(){
    *
    * aBandG is (current, next) + 1. The offset makes an ABSENT attribute, which
    * WebGL reads as 0, mean "no map": the shader then uses its own estimate.
+   *
+   * @param {?number[]} thin  under 6 SIDES the body's thin axes: each vertex then
+   *   takes its band from where its own side reads the mode. Otherwise null.
    */
-  sync(geometry, mode, next, R) {
+  sync(geometry, mode, next, R, thin = null) {
     const pos = geometry?.attributes?.position;
     if (this._failed || !pos) return;
     const bodyK = geometry.attributes.aBodyK;
-    const bodyKey = `${geometry.uuid}|${pos.count}|${R}|${bodyK?.version ?? -1}`;
+    const dirs = thin ? geometry.attributes.aSideN?.array : null;
+    const bodyKey = `${geometry.uuid}|${pos.count}|${R}|${bodyK?.version ?? -1}|${dirs ? 6 : 1}`;
     const pairKey = `${bodyKey}|${mode}|${next}`;
     if (pairKey === this._pairKey) return;
     try {
@@ -116,6 +121,7 @@ void main(){
         for (let i = 0; i < n; i++) { x[i] = pos.getX(i); z[i] = pos.getZ(i); }
         this._verts = {
           x, z, R, k: bodyK ? bodyK.array : null,
+          ...(dirs ? sideChart(pos.array, dirs, thin) : null),
           w: buildVertexAreas(pos.array, geometry.index ? geometry.index.array : null),
         };
         this._maps.clear();

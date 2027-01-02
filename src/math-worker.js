@@ -23,13 +23,15 @@
 //         when no formula is armed — a stray tick during a formula switch
 //         is normal and not an error.
 //
-//         With mode: 'collapse' or 'volume' the field is evaluated at the vertices
-//         of the last body instead of on a grid: one scalar per vertex from the
-//         active formula, or one vector per vertex from VOLUME_FORMULAS[volumeKey].
+//         With mode: 'collapse', 'volume' or 'sides' the field is evaluated at the
+//         vertices of the last body instead of on a grid: one scalar per vertex from
+//         the active formula, one vector per vertex from VOLUME_FORMULAS[volumeKey],
+//         or one vector per vertex from the active formula (six-sides.js).
 //
-//   IN  { type: 'body', base: Float32Array }
-//         The undisplaced positions those two modes evaluate at. Sent when the
-//         body changes, not every tick. No response.
+//   IN  { type: 'body', base: Float32Array, sides?: { dirs, thin, cap } }
+//         The undisplaced positions those modes evaluate at, and for 'sides' which
+//         way each vertex faces. Sent when the body changes, not every tick. No
+//         response.
 //
 //   IN  { type: 'deactivate' }
 //         Drop the active formula. No response — the main thread doesn't
@@ -51,6 +53,7 @@
 //         died", never as "die more cheaply".
 
 import { Plate } from './chladni.js';
+import { generateSidesField } from './six-sides.js';
 import {
   getFormula, catalogueEntry, VOLUME_FORMULAS, collapseChart,
   generateSurfaceFromFormula, generateCollapseScalarField, generateVolumeFromFormula,
@@ -60,7 +63,7 @@ import {
 // to label future diagnostic messages — the evaluator only needs the fn.
 let formulaFn   = null;
 let formulaKey  = null;
-let body = null, chart = null;
+let body = null, chart = null, sides = null;
 
 let plate = null;
 
@@ -97,8 +100,9 @@ self.onmessage = ({ data }) => {
       case 'tick': {
         const { time, gridSize, extent = 3.5, audioParams, gen, mode = 'surface' } = data;
         const volume = mode === 'volume' ? catalogueEntry(VOLUME_FORMULAS, data.volumeKey) : null;
-        if (mode === 'volume' ? !volume || !body : !formulaFn || (mode === 'collapse' && !body)) return;
+        if (mode === 'volume' ? !volume || !body : !formulaFn || (mode === 'collapse' && !body) || (mode === 'sides' && !sides)) return;
         const hf = volume ? generateVolumeFromFormula(volume.f, audioParams, gridSize, extent, time, body)
+          : mode === 'sides' ? generateSidesField(formulaFn, audioParams, body, sides.dirs, sides.thin, sides.cap, time)
           : mode === 'collapse' ? generateCollapseScalarField(formulaFn, audioParams, body, time, chart ??= collapseChart(body))
           : generateSurfaceFromFormula(formulaFn, audioParams, gridSize, extent, time);
         // Echo the generation token back unchanged. The main thread uses it
@@ -113,6 +117,7 @@ self.onmessage = ({ data }) => {
       case 'body': {
         body  = data.base;
         chart = null;
+        sides = data.sides ?? null;
         break;
       }
 

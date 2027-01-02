@@ -2105,6 +2105,11 @@ export class RenderEngine {
                // The CPU path gets the same choice through MathVisualizer's
                // band map; this is the GPU half of one checkbox.
                uBandMode:     { value: 1   },
+               // DEFORM: 6 SIDES for the numbered modes; MathVisualizer owns the
+               // three (src/six-sides.js).
+               uSides:        { value: 0   },
+               uSideThin:     { value: new THREE.Vector3() },
+               uSideCap:      { value: 1e9 },
                // Colour channel — which value the vertex program hands the ramp.
                // 0 = pos.y as written (GPU mode, and the Volume/Collapse CPU
                // modes, which have always coloured by base + displacement).
@@ -2170,6 +2175,8 @@ export class RenderEngine {
     // imported model — which has no band map and no curvature measurement —
     // keeps the layout the formula alone decides.
     this.gpuMat.defaultAttributeValues.aBodyK = [0];
+    // Zero is "no side": such a vertex is moved up, as before 6 SIDES.
+    this.gpuMat.defaultAttributeValues.aSideN = [0, 0, 0];
     // -1, not 0: 0 is band 0 and a real answer, so a geometry with no layer has
     // to be able to say "none" rather than "the lowest one".
     this.gpuMat.defaultAttributeValues.aBandU = [-1];
@@ -2335,8 +2342,9 @@ export class RenderEngine {
     // The shader modes' own character map. Only while it will be read.
     if (this._gpuModeWasShown && this.U.uBandDepth?.value > 0 && this.U.uBandMode?.value === 1) {
       (this._gpuBands ??= new GpuBandMap(this.renderer)).sync(
-        bodyOf(this).geometry, this.U.uMode.value, this.U.uModeNext.value, this.U.uBandR.value);
-      this._shareBandMap();
+        bodyOf(this).geometry, this.U.uMode.value, this.U.uModeNext.value, this.U.uBandR.value,
+        this.U.uSides.value === 1 ? this.U.uSideThin.value.toArray() : null);
+      this.shareLateAttributes();
     }
 
     // Advance grain noise time
@@ -2755,16 +2763,19 @@ export class RenderEngine {
   }
 
   /**
-   * The shader modes' band map is attached to the mesh after the proxies have
-   * copied its attributes. Without this the points and the grid lines never saw
-   * it and fell back on the in-shader estimate: another layout than the surface
-   * wears, at eight extra formulas per vertex.
+   * The shader modes' band map, and which way each vertex faces under 6 SIDES, are
+   * attached to the mesh after the proxies have copied its attributes. Without this
+   * the points and the grid lines never saw them: another layout than the surface
+   * wears, at eight extra formulas per vertex, and another shape.
    */
-  _shareBandMap() {
-    const src = bodyOf(this).geometry.attributes, map = src.aBandG;
+  shareLateAttributes() {
+    const src = bodyOf(this).geometry.attributes;
     for (const g of [this._ptsGeo, this._wireLinesGeo]) {
-      if (!g || g.attributes.position !== src.position || g.attributes.aBandG === map) continue;
-      if (map) g.setAttribute('aBandG', map); else g.deleteAttribute('aBandG');
+      if (!g || g.attributes.position !== src.position) continue;
+      for (const name of ['aBandG', 'aSideN']) {
+        if (g.attributes[name] === src[name]) continue;
+        if (src[name]) g.setAttribute(name, src[name]); else g.deleteAttribute(name);
+      }
     }
   }
 
@@ -2928,6 +2939,7 @@ export class RenderEngine {
       ptsMat.defaultAttributeValues.aField = [0];
       ptsMat.defaultAttributeValues.aBand  = [0];
       ptsMat.defaultAttributeValues.aBodyK = [0];
+      ptsMat.defaultAttributeValues.aSideN = [0, 0, 0];
       ptsMat.defaultAttributeValues.aBandU = [-1];
       // Buffers are deliberately shared with gpuMesh, not cloned — see the
       // dispose note at the top of this method. The INDEX is not shared, and
@@ -3119,6 +3131,7 @@ export class RenderEngine {
     m.defaultAttributeValues.aField = [0];
     m.defaultAttributeValues.aBand  = [0];
     m.defaultAttributeValues.aBodyK = [0];
+    m.defaultAttributeValues.aSideN = [0, 0, 0];
     m.defaultAttributeValues.aBandU = [-1];
     this._wireLinesMat = m;
     return m;
@@ -3246,6 +3259,7 @@ export class RenderEngine {
     m.defaultAttributeValues.aField = [0];
     m.defaultAttributeValues.aBand  = [0];
     m.defaultAttributeValues.aBodyK = [0];
+    m.defaultAttributeValues.aSideN = [0, 0, 0];
     m.defaultAttributeValues.aBandU = [-1];
     // Depth only, pushed a hair behind the lines. An edge and the triangle it
     // borders rasterise to the same depth, and without the offset the depth

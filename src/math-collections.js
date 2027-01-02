@@ -5761,6 +5761,35 @@ export function applyDisplacementField(geometry, df, basePositions, bandLayer = 
 }
 
 /**
+ * Apply the push of 6 SIDES (six-sides.js): base + push, and the field itself to
+ * aField, which the colour ramp reads, as applyHeightField does.
+ *
+ * @param push     — three numbers per vertex, along the axes
+ * @param sides    — { dirs, thin }: which way each vertex faces
+ * @param progress — the shape morph. X and Z are scaled here; Y is scaled by the
+ *                   vertex program, with the body's own height
+ */
+export function applySidesField(geometry, push, basePositions, sides, progress = 1, bandLayer = null, normals = true) {
+  const pos = geometry.attributes.position, { dirs, thin } = sides, n = pos.count;
+  const own = name => { const a = geometry.attributes[name]; return a?.array?.length === n ? a : null; };
+  const field = own('aField'), band = own('aBand'), bandU = own('aBandU');
+  for (let i = 0; i < n; i++) {
+    const bx = basePositions[i * 3], by = basePositions[i * 3 + 1], bz = basePositions[i * 3 + 2];
+    const px = push[i * 3] ?? 0, py = push[i * 3 + 1] ?? 0, pz = push[i * 3 + 2] ?? 0;
+    const nx = thin[0] ? Math.abs(dirs[i * 3]) : dirs[i * 3], ny = thin[1] ? Math.abs(dirs[i * 3 + 1]) : dirs[i * 3 + 1],
+          nz = thin[2] ? Math.abs(dirs[i * 3 + 2]) : dirs[i * 3 + 2];
+    const ring = bandRingValue(bandLayer, bx, bz, i);
+    pos.setXYZ(i, bx + (px + nx * ring) * progress, by + py + ny * ring, bz + (pz + nz * ring) * progress);
+    if (field) field.array[i] = (nx < 0 ? -px : px) + (ny < 0 ? -py : py) + (nz < 0 ? -pz : pz) + ring;
+    if (band) band.array[i] = ring;
+    if (bandU) bandU.array[i] = bandCoordValue(bandLayer, bx, bz, i);
+  }
+  pos.needsUpdate = true;
+  for (const a of [field, band, bandU]) if (a) a.needsUpdate = true;
+  if (normals) vertexNormals(geometry);
+}
+
+/**
  * Apply a scalar field as displacement along each vertex's normal direction.
  * For Collapse mode: pos = basePos + normal · scalar · strength.
  *

@@ -24,7 +24,7 @@ What gets captured:
 - Surface material (Matte, Glossy, Metal, Mirror, Velvet, Glass), particle style and wire style
 - NIGHT mode — the dark stage is part of the look, so a snapshot brings it back with everything else
 - GPU mode or CPU formula (and which math collection)
-- Deformation mode (Surface / Volume / Collapse) and volume formula
+- Deformation mode (Surface / Volume / Collapse / 6 Sides) and volume formula
 - All audio slider values: amplitude, wave intensity, bass/treble sensitivity, bloom, Spectrum Rings depth — plus the "Rings follow the formula" checkbox that decides where the bands land
 - Camera position, target, FOV, physics mode, auto-rotate state
 - Camera Programmer code and keyframes (if any)

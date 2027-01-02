@@ -98,14 +98,14 @@ custom code enters the picture:
 | Formulas (192 CPU + 38 GPU shaders) | 230 |
 | Colour schemes | 54 |
 | Render modes (surface / wireframe / points) | 3 |
-| Deformation modes (surface / volume / collapse) | 3 |
+| Deformation modes (surface / volume / collapse / 6 sides) | 4 |
 | Volume vector fields (when Volume mode is active) | 6 |
 
-<!-- (2 deform modes × 230 formulas + 6 volume fields) × 32 shapes ×
-     3 render modes × 54 schemes = 2 415 744. Recompute if any factor moves. -->
+<!-- (3 deform modes × 230 formulas + 6 volume fields) × 32 shapes ×
+     3 render modes × 54 schemes = 3 608 064. Recompute if any factor moves. -->
 Counting these combinations honestly — accounting for the fact that Volume
-mode replaces the formula slot with one of 6 vector fields, while Surface and
-Collapse use the chosen formula — gives **roughly 2.4 million distinct base
+mode replaces the formula slot with one of 6 vector fields, while the
+others use the chosen formula — gives **roughly 3.6 million distinct base
 states**.
 
 That's before:
@@ -153,9 +153,10 @@ object is listed in [MATHEMATICAL_ACCURACY.md](./MATHEMATICAL_ACCURACY.md).
 Cinematic, Synthwave, Scientific, Premium, Monochrome, Trending, a 12-palette "New" collection (cyberpunkGold, arcticFire, bloodMoon, cosmicDust, toxicWaste, cherryBlossom, midnightChrome, solarFlare, deepSpace, acidRain, volcanic, bioluminescence), an 8-palette "Dark" collection (charcoalSmoke, slateIndigo, mossStone, petrol, emberBlack, burgundyVelvet, midnightForest, coalPlum), and a 10-palette "Night" collection (burgundyBlack, crimsonAbyss, tarnishedGold, fathomBlue, cedarSmoke, fernShadow, orchidAsh, driedRose, deepJade, rustSlate) built for a dark room: dark enough at rest to stay under the bloom threshold, bright enough on peaks to cross it.
 
 ### Deformation Modes
-- **Surface** — classic height-field displacement along Y axis
+- **Surface** — the formula seen from above, as a height field
 - **Volume** — full 3D vector-field deformation (6 built-in fields: Lorenz, twist, magnetic dipole, etc.)
 - **Collapse** — spherical-parametrization displacement along surface normals
+- **6 Sides** — the formula on all six sides of the body, up, down and the four walls, each pushed straight outward; works for the GPU shaders as well
 
 ### Post-Processing Effects
 Bloom · God Rays · Motion Blur · Chromatic Aberration · Afterglow · Film Grain · Vignette
@@ -229,6 +230,7 @@ src/
   sound-settings.js    — what Cymatics can be set to, and its ready looks
   film.js              — films made frame by frame; film-clock.js, film-audio.js and
                          film-format.js give it time, sound and a container
+  six-sides.js         — DEFORM: 6 SIDES, one formula read from six directions
   body.js              — which body is on the stage: the shape or an imported model
   gpu-band-map.js      — the band map of the numbered GPU shaders
   glsl-tidy.js         — GLSL cleaned up before the driver sees it
