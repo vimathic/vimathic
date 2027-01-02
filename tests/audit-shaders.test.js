@@ -54,9 +54,9 @@ describe('a proxy gives back what it borrowed', () => {
   });
   test('the band map reaches the points, and leaves with the body it was made for', () => {
     const a = body(), r = stage(a), g = r._pointsGeometry(a), map = new THREE.BufferAttribute(new Float32Array(a.attributes.position.count * 2), 2);
-    a.setAttribute('aBandG', map); r._shareBandMap(); assert.equal(g.attributes.aBandG, map);
-    a.deleteAttribute('aBandG'); r._shareBandMap(); assert.equal(g.attributes.aBandG, undefined);
-    r.gpuMesh.geometry = body(); r.gpuMesh.geometry.setAttribute('aBandG', map); r._shareBandMap();
+    a.setAttribute('aBandG', map); r.shareLateAttributes(); assert.equal(g.attributes.aBandG, map);
+    a.deleteAttribute('aBandG'); r.shareLateAttributes(); assert.equal(g.attributes.aBandG, undefined);
+    r.gpuMesh.geometry = body(); r.gpuMesh.geometry.setAttribute('aBandG', map); r.shareLateAttributes();
     assert.equal(g.attributes.aBandG, undefined, 'a proxy still wearing another body keeps out of it');
   });
 });

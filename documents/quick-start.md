@@ -55,6 +55,12 @@ The control panel in the bottom-right corner exposes the main knobs — on narro
 - **Visual Style** — Surface / Wireframe / Points rendering modes.
 - **Shape** — Pyramid, Sphere, Torus, Icosahedron, and others. The mesh that the math deforms.
 - **Math Formula / GPU Shader** — the equation driving the animation. 192 CPU formulas + 38 GPU shaders.
+- **Deform Mode** — from where the formula reaches the body:
+  - **Surface** shows it from above, like a slide on a table: a cube gets a relief on its lid and stripes down its walls.
+  - **6 Sides** shows it from above, from below and from the four sides at once, and each side is pushed straight out. The cube gets a full relief on every face. It works for the 192 formulas and for the numbered GPU shaders; on a flat Plane it is the same as Surface.
+  - **Kaleidoscope** puts the formula between mirrors and turns it slowly behind them, so any formula becomes a rosette, from the top of the body down its walls. **Mirrors** sets how many times it repeats, from 2 to 12. Best seen from above, and with the Camera Programmer's Top Flip.
+  - **Collapse** wraps the formula around the body like a map around a globe.
+  - **Volume** uses six fields of its own that move points in all directions.
 - **Color Scheme** — 54 palettes from cinematic to synthwave to scientific to dark, ending in a 10-palette Night collection for a dark room. The **☾ NIGHT** button beside ⟳ AUTO narrows the automatic pickers to those ten and dims the grid; the starfield stays (**STARS** turns it off), and the dropdown stays free.
 - **Surface Material** — six finishes from Matte to Mirror. SURFACE mode only; the row hides itself in Wireframe and Points, where reflections cannot be drawn.
 - **Particle Style** — the same idea for POINTS mode, and it appears with it: **Squares (large)** is the original look, **Dots (small)** turns each point into a small round particle, and **Smoke trail** keeps those small particles but has them glow and drag a decaying wake behind them. The trail is motion-driven, so it shows best with the camera moving or the music hitting.

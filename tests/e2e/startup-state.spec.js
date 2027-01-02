@@ -24,7 +24,7 @@ test('a first visit opens in the startup state', async ({ page }) => {
   await expect(page.locator('#shape-sel')).toHaveValue('box', wait);
   await expect(page.locator('#mode-points')).toHaveClass(/active/, wait);
   await expect(page.locator('#particle-style-sel')).toHaveValue('smoke', wait);
-  await expect(page.locator('#deform-collapse')).toHaveClass(/active/, wait);
+  await expect(page.locator('#deform-sides')).toHaveClass(/active/, wait);
   await expect(page.locator('#color-sel')).toHaveValue('45', wait);
   await expect(page.locator('#night-btn')).toHaveClass(/active/, wait);
   await expect.poll(() => inlineOpacity(page.locator('#btn-toggle-stars')), wait).toBe('0.45');

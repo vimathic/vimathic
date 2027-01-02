@@ -460,6 +460,15 @@ export const PARAMS = {
     get: ctx => ctx.render.formulaPhase,
     set: (ctx, v) => { ctx.render.formulaPhase = v; }, midi: true },
 
+  // KALEIDOSCOPE only (src/kaleidoscope.js), and its row is on the panel only there.
+  // `dragBounded`: fewer than two mirrors is no kaleidoscope, and past a dozen the
+  // wedges are finer than the mesh.
+  mirrors: {
+    label: 'Mirrors', slider: 'mirrors', display: 'mirv',
+    min: 2, max: 12, default: 6, integer: true, format: v => String(v), dragBounded: true,
+    get: ctx => ctx.render.mirrors,
+    set: (ctx, v) => { ctx.render.mirrors = v; }, midi: true },
+
   k0: { label: 'Shader Knob 1', slider: 'shaderK0', display: 'k0v',
         min: 0, max: 1, default: 0, format: v => v.toFixed(2), dragBounded: true,
         get: ctx => ctx.render.U.uK0.value,

@@ -97,9 +97,9 @@ describe('the startup state itself', () => {
     const pick = o => Object.fromEntries(Object.entries(o).filter(([k]) => !['camera', 'camScript', 'shader'].includes(k)));
     assert.deepEqual(pick(s), {
       _version: 4, shape: 'box', vizMode: 'points', material: 'matte', particleStyle: 'smoke',
-      wireStyle: 'classic', gpuSelVal: '37', gpuMode: 37, deformMode: 'collapse', volumeKey: null,
+      wireStyle: 'classic', gpuSelVal: '37', gpuMode: 37, deformMode: 'sides', volumeKey: null,
       gridVisible: false, starsOn: false, nightly: true, bandCharacter: true,
-      bassSens: 1.2, trebleSens: 1, amp: 8.233837008744876, waveInt: 1.5768333333333338,
+      bassSens: 1.2, trebleSens: 1, amp: 2, waveInt: 1.5768333333333338,
       bloom: 1.002499999999999, colorIdx: 45, bandDepth: 0.1,
       k0: 0, k1: 0, k2: 0, k3: 0, detail: 0.5, phase: 0,
     });

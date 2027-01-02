@@ -16,7 +16,7 @@ The visualizer takes any audio source and decomposes it into bass and treble ban
 - **38 GPU shaders** (audio-reactive vertex and fragment programs) running on the graphics card for real-time performance
 - **54 colour schemes** ranging from cinematic to synthwave to scientific to dark, including a Night collection for dark rooms
 - **Cymatics mode**, where no formula is used and the sound draws its own figure — see [Cymatics](./cymatics.md)
-- **32 base 3D shapes** with three render modes (surface, wireframe, points) and three deformation modes (surface, volume, collapse)
+- **32 base 3D shapes** with three render modes (surface, wireframe, points) and five deformation modes (surface, volume, collapse, 6 sides, kaleidoscope)
 - **Panel skins** — Original, Golden (ordered by the golden section) and Glass (the picture shows through), which the app opens with; the **Panel Skin** list is just above ADVANCED, and the choice stays in this browser, not in presets
 - **Custom model import** — drop your own OBJ, GLTF or GLB file into the panel and the audio-reactive shader deforms your mesh in place of a built-in shape, in SURF, WIRE and PTS with all their styles, under every formula and DEFORM mode
 - **MIDI controller support** for any controller that sends standard CC messages

@@ -31,6 +31,7 @@
 //
 //     live = (computeMode call sites in bandCoordOfMode) x (bandCoordOfMode
 //             call sites reached from main) + (computeMode call sites in main)
+//             + (computeMode call sites in sidesField, when main reaches it)
 //
 // Eight taps can cost eight copies or one, depending only on whether they are
 // spelled out or gathered through a loop. So take as many taps as the layout
@@ -67,7 +68,7 @@ const BUDGET = 4;
 
 /** The body of `float name(…){ … }`, braces matched, comments already blank. */
 function bodyOf(program, name) {
-  const at = program.search(new RegExp(`\\bfloat\\s+${name}\\s*\\(`));
+  const at = program.search(new RegExp(`\\b(?:float|vec3)\\s+${name}\\s*\\(`));
   assert.notEqual(at, -1, `${name} is not declared in the vertex program`);
   const open = program.indexOf('{', at);
   let d = 0;
@@ -92,9 +93,11 @@ function liveCopies(program) {
   // A call site inside bandTermOfMode only costs anything if main() reaches it.
   const termCalls = callSites(main, 'bandTermOfMode');
   const mainDirect = callSites(main, 'computeMode');
+  // 6 SIDES reads the mode up to three times a vertex, behind one call in a loop.
+  const sides = callSites(main, 'sidesField') * callSites(bodyOf(program, 'sidesField'), 'computeMode');
   return {
-    coord, coordCalls, termCalls, mainDirect,
-    live: (termCalls > 0 ? coord * coordCalls : 0) + mainDirect,
+    coord, coordCalls, termCalls, mainDirect, sides,
+    live: (termCalls > 0 ? coord * coordCalls : 0) + mainDirect + sides,
   };
 }
 
@@ -115,7 +118,7 @@ describe('the ladder is inlined once per call site, and the program pays for eve
     assert.ok(n.live <= BUDGET,
       `the vertex program inlines the 38-branch ladder ${n.live} times, budget ${BUDGET}: ` +
       `${n.coord} call site(s) inside bandCoordOfMode x ${n.coordCalls} coordinate(s) in ` +
-      `bandTermOfMode, plus ${n.mainDirect} direct call(s) in main(). Compile time is driven ` +
+      `bandTermOfMode, plus ${n.mainDirect} direct call(s) in main() and ${n.sides} in sidesField. Compile time is driven ` +
       `by this number but is not proportional to it: on the toolchain this budget comes from, ` +
       `18 copies loaded in 28.7 s while 4 and 2 were both instant, and where between 4 and 18 ` +
       `it turns is unmeasured — take the taps the layout needs, but gather them behind one ` +
@@ -142,11 +145,11 @@ describe('the ladder is inlined once per call site, and the program pays for eve
       'coordinates that call it — the counter is not measuring what it claims to');
     const seven = liveCopies(inject(VS, 'bandCoordOfMode', TAP, 7));
     assert.equal(seven.live, base.live + 7 * base.coordCalls);
-    // The shape this branch started from: eight taps spelled out, two
-    // coordinates, two direct calls in main. It has to come out over budget,
-    // or the budget above is not holding anything up.
+    // The shape this branch started from had eight taps spelled out. The pair of
+    // coordinates is behind one call now, and it still has to come out over
+    // budget, or the budget above is not holding anything up.
     const spelledOut = liveCopies(inject(VS, 'bandCoordOfMode', TAP, 8 - base.coord));
-    assert.equal(spelledOut.live, 18);
+    assert.equal(spelledOut.live, 8 * base.coordCalls + base.mainDirect + base.sides);
     assert.ok(spelledOut.live > BUDGET);
   });
 

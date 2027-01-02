@@ -15,6 +15,10 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Added
 
+- **Deform Mode: 6 Sides.** The formula pushes all six sides of the body outward,
+  not only the top.
+- **Deform Mode: Kaleidoscope.** The formula between 2 to 12 mirrors, turning
+  slowly behind them (**Mirrors** slider).
 - **Cymatics** (hotkey M): the sound draws its own figure, with no formula. Two
   views: a portrait of the sound wave, and a **Chladni plate**, where sand on a
   simulated sheet of metal finds the figure by itself and answers to touch. See
@@ -28,7 +32,7 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
   straight up from below, and back.
 - **STARS** — a button in the FPS row that switches the starfield off and on.
   Saved in presets, clip steps and the autosave.
-- **Startup look** — a first visit opens in PTS smoke on a Cube in COLLAPSE,
+- **Startup look** — a first visit opens in PTS smoke on a Cube in 6 SIDES,
   *38. Spectral Centroid*, *Crimson Abyss* under NIGHT, with the 🔄 Top Flip
   camera running.
 - **Wire Style** — a row for WIRE mode with fifteen styles: Classic, Neon,

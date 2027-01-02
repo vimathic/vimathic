@@ -472,7 +472,12 @@ export function bindControls(ui) {
   // call, it is also the one that reads #gpu-sel and gives `_slotSel` its value.
   _syncFormulaKnobs();
 
-  const _deformBtns    = ['surface','volume','collapse'];
+  const _deformBtns    = ['surface','volume','collapse','sides','kaleido'];
+  // The number of mirrors is asked for where there are mirrors.
+  const _syncMirrorRow = mode => {
+    const row = document.getElementById('mirrors-row');
+    if (row) row.style.display = mode === 'kaleido' ? '' : 'none';
+  };
   const _volWrap       = document.getElementById('volume-formula-wrap');
   const _volSel        = document.getElementById('volume-formula-sel');
   const _volDesc       = document.getElementById('volume-formula-desc');
@@ -520,6 +525,7 @@ export function bindControls(ui) {
       const btn = document.getElementById('deform-'+m);
       if (btn) btn.classList.toggle('active', m === mode);
     });
+    _syncMirrorRow(mode);
     if (mode === 'volume') {
       _volWrap.style.display = '';
       const key = _volSel.value;
@@ -736,7 +742,7 @@ export function bindControls(ui) {
    * #volume-formula-wrap visibility, #volume-formula-sel selection.
    * Does NOT call mathViz.setMode / setVolumeFormula.
    *
-   * @param {'surface'|'volume'|'collapse'} mode
+   * @param {'surface'|'volume'|'collapse'|'sides'|'kaleido'} mode
    * @param {string|null} volumeKey Volume formula id; only meaningful when
    *                                mode === 'volume'. Ignored otherwise.
    */
@@ -745,6 +751,7 @@ export function bindControls(ui) {
       const btn = document.getElementById('deform-' + m);
       if (btn) btn.classList.toggle('active', m === mode);
     });
+    _syncMirrorRow(mode);
     if (mode !== 'volume') {
       if (_volWrap) _volWrap.style.display = 'none';
       return;
