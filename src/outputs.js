@@ -167,9 +167,10 @@ export class NDIOutput {
       window.electronAPI?.ndiSendFrame?.(imageData);
       this._rafId = requestAnimationFrame(() => this._sendLoop());
     } else {
-      // Browser postMessage: use async convertToBlob — stays fully off the main thread.
+      // Browser postMessage: toBlob encodes off the main thread. (convertToBlob, which
+      // stood here, belongs to OffscreenCanvas; on this canvas it threw.)
       // 1-frame latency is imperceptible for a network stream.
-      this._canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 })
+      new Promise((done, fail) => this._canvas.toBlob(b => (b ? done(b) : fail()), 'image/jpeg', 0.85))
         .then(blob => {
           if (!this.active) return;
           const reader = new FileReader();
@@ -359,7 +360,19 @@ export class SecondScreen {
       // file:///second-screen.html when the build is opened over file:// — the
       // way README advertises it — and to the domain root on any sub-path
       // deployment, a 404 in both. The page is emitted next to index.html.
-      this._popup = window.open('./second-screen.html', '_vjscreen', features);
+      //
+      // From disk that page would be a stranger to this one and could not reach
+      // the stream: it opened and stayed black. An empty window is ours, so the
+      // page is written into it from the copy index.html carries
+      // (plugins/vimathic-inline-worker.js).
+      const page = globalThis.location?.protocol === 'file:'
+        && document.getElementById('second-screen-source')?.textContent.replaceAll('<\\/', '</');
+      this._popup = window.open(page ? '' : './second-screen.html', '_vjscreen', features);
+      if (page && this._popup) {
+        this._popup.document.open();
+        this._popup.document.write(page);
+        this._popup.document.close();
+      }
 
       if (!this._popup) {
         // FIX(r11): the stream is opened BEFORE the popup and was left running

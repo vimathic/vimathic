@@ -15,8 +15,10 @@ The visualizer takes any audio source and decomposes it into bass and treble ban
 - **192 CPU formulas** across 12 mathematical domains (fractals, special functions, probability, linear algebra, trigonometry, complex analysis, Fourier series, differential equations, integral transforms, topology, cellular automata, quantum mechanics)
 - **38 GPU shaders** (audio-reactive vertex and fragment programs) running on the graphics card for real-time performance
 - **54 colour schemes** ranging from cinematic to synthwave to scientific to dark, including a Night collection for dark rooms
+- **Cymatics mode**, where no formula is used and the sound draws its own figure — see [Cymatics](./cymatics.md)
 - **32 base 3D shapes** with three render modes (surface, wireframe, points) and three deformation modes (surface, volume, collapse)
-- **Custom model import** — drop your own OBJ, GLTF or GLB file into the panel and the audio-reactive shader deforms your mesh in place of a built-in shape
+- **Panel skins** — Original, Golden (ordered by the golden section) and Glass (the picture shows through); the **Panel Skin** list is just above ADVANCED, and the choice stays in this browser, not in presets
+- **Custom model import** — drop your own OBJ, GLTF or GLB file into the panel and the audio-reactive shader deforms your mesh in place of a built-in shape, in SURF, WIRE and PTS with all their styles, under every formula and DEFORM mode
 - **MIDI controller support** for any controller that sends standard CC messages
 - **Recording suite** for animated GIF (beat-synchronized loops) and high-quality WebM video
 - **Live performance tools**: clip player, second-screen output, virtual camera, OBS integration
@@ -27,7 +29,7 @@ Every formula is documented with its accuracy tier. 122 formulas use closed-form
 
 ## Single-file deployment
 
-The entire application — UI, renderer, audio engine, math engine, shader compiler, GIF recorder, WebM recorder, and full documentation — is bundled into four runtime files: `index.html` (~1.2 MB, the main app), a Web Worker for off-main-thread math, the second-screen popup target, and the bundled intro track. The app makes no third-party requests: everything it loads after the page opens — the intro track (re-fetched each visit until you click Clear in the playlist), the math worker, the images in these pages, and the second-screen popup — comes from the same site. The offline build from GitHub runs with no network at all.
+The entire application — UI, renderer, audio engine, math engine, shader compiler, GIF recorder, WebM recorder, and full documentation — is bundled into four runtime files: `index.html` (~1.7 MB, the main app), a Web Worker for off-main-thread math and the plate's physics, the second-screen popup target, and the bundled intro track. The app makes no third-party requests: everything it loads after the page opens — the intro track (re-fetched each visit until you click Clear in the playlist), the math worker, the images in these pages, and the second-screen popup — comes from the same site. The offline build from GitHub runs with no network at all.
 
 ## Documentation
 

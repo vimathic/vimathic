@@ -38,7 +38,7 @@ test.describe('NIGHT', () => {
 
   test('the switch dims the chrome and moves the palette into the series', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     await expect(page.locator('#color-sel')).toHaveValue(SHIPPED);
 
     await page.locator('#night-btn').click();

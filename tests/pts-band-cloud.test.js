@@ -133,17 +133,14 @@ describe('uPtBand is raised only while points are what is being drawn', () => {
     }
   });
 
-  test('an imported model on the stage keeps it down', () => {
-    // The model's meshes share this uniform block and are drawn as TRIANGLES.
-    // uPtStyle is already forced to 0 here for the same reason; uPtBand would
-    // otherwise displace the model along its normals with no way to stop it.
+  test('an imported model: up while its points are drawn, down over its triangles', () => {
     const m = makeRender({ model: true });
-    m.vizMode = 'points';
     m.setVizModeGPU('points');
-    assert.equal(m.U.uPtBand.value, 0,
-      'a model on the stage was scattered by the band layer');
-    m.setParticleStyle('smoke');
-    assert.equal(m.U.uPtBand.value, 0, 'setParticleStyle raised it behind the model guard');
+    assert.equal(m.U.uPtBand.value, 1);
+    assert.equal(m.modelMeshes[0].visible, false);
+    m.setVizModeGPU('surface');
+    assert.equal(m.U.uPtBand.value, 0, 'a model on the stage was scattered by the band layer');
+    assert.equal(m.modelMeshes[0].visible, true);
   });
 
   test('CONTROL — the stand can see the uniform move at all', () => {

@@ -41,7 +41,7 @@ const RED = 'rgb(255, 102, 102)';           // #f66 — the failure colour
 /** Open the editor the way an operator does: expand ADVANCED, then the button. */
 async function openEditor(page) {
   await page.goto('/');
-  await expect(page.locator('canvas')).toBeVisible();
+  await expect(page.locator('body > canvas')).toBeVisible();
   await revealControl(page, '#btn-open-editor');
   await page.locator('#btn-open-editor').click();
   await expect(page.locator('#shader-editor-overlay')).toHaveClass(/open/);
@@ -230,7 +230,7 @@ test.describe('the shipped example arrives without anyone opening the editor', (
   // unit tests, and an optional call that resolves to nothing fails silently.
   test('a fresh profile finds it in the preset list, and loading it goes live', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     await revealControl(page, '#preset-list');
 
     const row = page.locator('#preset-list .preset-load-btn', { hasText: 'Knobs' });
@@ -261,7 +261,7 @@ test.describe('the shipped example arrives without anyone opening the editor', (
 
   test('and deleting it means deleted — it does not come back on the next load', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     await revealControl(page, '#preset-list');
     await expect(page.locator('#preset-list .preset-load-btn', { hasText: 'Knobs' })).toHaveCount(1);
 
@@ -270,7 +270,7 @@ test.describe('the shipped example arrives without anyone opening the editor', (
     // list is the state the gate has to read as a decision.
     await page.evaluate(() => localStorage.setItem('vimathic_presets', '[]'));
     await page.reload();
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     await revealControl(page, '#preset-list');
     await expect(page.locator('#preset-list .preset-load-btn', { hasText: 'Knobs' }),
       'the example was seeded again over a deletion').toHaveCount(0);

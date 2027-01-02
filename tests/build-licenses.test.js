@@ -159,11 +159,13 @@ describe('discovery refuses to guess', () => {
 
 describe('the notices reach the artifact', () => {
 
-  /** A fixture project with a built dist/ and the two packages installed. */
+  /** A fixture project with a built dist/ and the bundled packages installed. */
   function built(indexBody = '<html><body>app</body></html>') {
     const dir = fixture({
       'three':  { 'LICENSE': MIT('three.js authors') },
       'gif.js': { 'README.md': `# gif.js\n\n## License\n\n${MIT('Johan Nordberg')}` },
+      'mp4-muxer':  { 'LICENSE': MIT('Vanilagy') },
+      'webm-muxer': { 'LICENSE': MIT('Vanilagy') },
     });
     fs.mkdirSync(path.join(dir, 'dist'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'dist', 'index.html'), indexBody, 'utf8');
@@ -182,8 +184,8 @@ describe('the notices reach the artifact', () => {
 
   test('a companion file lists every dependency', () => {
     const { txt } = run(built());
-    for (const dep of ['three', 'gif.js']) assert.match(txt, new RegExp(dep.replace('.', '\\.')));
-    assert.equal((txt.match(/Permission is hereby granted/g) ?? []).length, 2);
+    for (const dep of BUNDLED_DEPS) assert.match(txt, new RegExp(dep.replace('.', '\\.')));
+    assert.equal((txt.match(/Permission is hereby granted/g) ?? []).length, BUNDLED_DEPS.length);
   });
 
   test('and the single file carries them itself', () => {
@@ -206,7 +208,7 @@ describe('the notices reach the artifact', () => {
     const dir = built();
     run(dir);
     const { index } = run(dir);
-    assert.equal((index.match(/Permission is hereby granted/g) ?? []).length, 2,
+    assert.equal((index.match(/Permission is hereby granted/g) ?? []).length, BUNDLED_DEPS.length,
       'a rebuild into an existing dist/ stacked the notices');
   });
 
@@ -214,6 +216,8 @@ describe('the notices reach the artifact', () => {
     const dir = fixture({
       'three':  { 'LICENSE': MIT('three.js authors') },
       'gif.js': { 'LICENSE': `${MIT('Johan Nordberg')}\n<!-- oops -->\n` },
+      'mp4-muxer':  { 'LICENSE': MIT('Vanilagy') },
+      'webm-muxer': { 'LICENSE': MIT('Vanilagy') },
     });
     fs.mkdirSync(path.join(dir, 'dist'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'dist', 'index.html'), '<html></html>', 'utf8');

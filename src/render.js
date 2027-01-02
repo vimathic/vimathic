@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GpuBandMap } from './gpu-band-map.js';
 import { OrbitControls }   from 'three/examples/jsm/controls/OrbitControls.js';
 import { EffectComposer }  from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass }      from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -49,6 +50,7 @@ function bandRadiusOf(geo) {
   return q > 1e-3 ? q : 3.5;
 }
 import { DEFAULT_SHAPE, normalizeShape } from './shapes.js';
+import { bodyOf } from './body.js';
 import { normalizeVizMode } from './viz-mode.js';
 import {
   buildMobiusGeo, buildKleinGeo, buildCatenoidGeo,
@@ -1659,6 +1661,21 @@ export const uiColor = hex => new THREE.Color().setRGB(
   THREE.LinearSRGBColorSpace,
 );
 
+/**
+ * A proxy geometry is about to borrow another body's attributes: free what the
+ * last one left on the card.
+ *
+ * three frees a buffer through the geometry it was DRAWN with. In PTS and ROWS
+ * the mesh itself is hidden and only the proxy is drawn, so disposing the old
+ * body freed nothing, and its buffers stayed for the life of the tab: measured,
+ * 3.5 MB a shape on average in PTS, which is the mode the app opens in. A clip
+ * that changes shape every few seconds could fill a card in an evening.
+ */
+function releaseBuffers(g, src) {
+  const was = g.attributes.position;
+  if (was && was !== src.attributes.position) g.dispose();
+}
+
 export class RenderEngine {
   // ── Surface material presets ──────────────────────────────────────────
   // Each preset is the four FS reflection scalars plus an `on` flag.
@@ -1845,7 +1862,10 @@ export class RenderEngine {
     this.camera.position.set(0, -7, 0.001);
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !isMobile,
+      // The canvas only ever receives the composer's last full-screen pass, and
+      // multisampling smooths the edges of triangles: that pass has none on screen.
+      // `true` bought no smoothness and cost four samples per pixel to fill.
+      antialias: false,
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
       alpha: true,   // required for transparent background output
@@ -2312,6 +2332,13 @@ export class RenderEngine {
     // and a crossfade may only fade from something that was actually seen.
     this._gpuModeWasShown = this.U.uMathMode.value === 0;
 
+    // The shader modes' own character map. Only while it will be read.
+    if (this._gpuModeWasShown && this.U.uBandDepth?.value > 0 && this.U.uBandMode?.value === 1) {
+      (this._gpuBands ??= new GpuBandMap(this.renderer)).sync(
+        bodyOf(this).geometry, this.U.uMode.value, this.U.uModeNext.value, this.U.uBandR.value);
+      this._shareBandMap();
+    }
+
     // Advance grain noise time
     if (this.filmGrainVigPass.enabled) {
       this.filmGrainVigPass.uniforms.uTime.value = time;
@@ -2694,6 +2721,11 @@ export class RenderEngine {
    */
   setExternalModel(meshes) {
     this.modelMeshes = meshes ?? [];
+    // The model wears the shape's own material. Every style of every mode is a
+    // setting of that one material, and the editor writes its program there.
+    for (const m of this.modelMeshes) if (m.material !== this.gpuMat) { m.material?.dispose?.(); m.material = this.gpuMat; }
+    // The channels a CPU formula writes its field through, as on any shape.
+    for (const m of this.modelMeshes) if (!m.geometry.attributes.aBaseY) attachBaseY(m.geometry);
     // The band layer measures the body it is drawn on, and an imported model
     // never passes through setShape(), so without this it inherited whatever
     // radius the last procedural shape had: import after `solar` (uBandR ~1.2)
@@ -2718,6 +2750,22 @@ export class RenderEngine {
     // the particle mask where it belongs — all in one place that already knows
     // the rules.
     this.setVizModeGPU(this.vizMode);
+    // A new body: the formulas take their snapshot of it, as after setShape.
+    this.cb?.onShapeChange?.(this.currentShape);
+  }
+
+  /**
+   * The shader modes' band map is attached to the mesh after the proxies have
+   * copied its attributes. Without this the points and the grid lines never saw
+   * it and fell back on the in-shader estimate: another layout than the surface
+   * wears, at eight extra formulas per vertex.
+   */
+  _shareBandMap() {
+    const src = bodyOf(this).geometry.attributes, map = src.aBandG;
+    for (const g of [this._ptsGeo, this._wireLinesGeo]) {
+      if (!g || g.attributes.position !== src.position || g.attributes.aBandG === map) continue;
+      if (map) g.setAttribute('aBandG', map); else g.deleteAttribute('aBandG');
+    }
   }
 
   /**
@@ -2750,6 +2798,7 @@ export class RenderEngine {
     const g = this._ptsGeo ??= new THREE.BufferGeometry();
     // A shape swap can drop an attribute (not every body carries aBandU), and a
     // stale one left behind would be read against the new positions.
+    releaseBuffers(g, src);
     for (const name of Object.keys(g.attributes)) {
       if (!src.attributes[name]) g.deleteAttribute(name);
     }
@@ -2802,6 +2851,7 @@ export class RenderEngine {
     // while they draw, is put back on the very next line.
     if (this.gpuWireLines) this.scene.remove(this.gpuWireLines);
     this.gpuMesh.visible  = this.modelMeshes.length === 0;
+    for (const m of this.modelMeshes) m.visible = true;
     this.gpuMat.wireframe = false;
     // gpuMat is the SURF material as well, so the blending a wire style puts on
     // it (Neon, Hologram) comes off with the wireframe flag, on every mode call,
@@ -2849,21 +2899,11 @@ export class RenderEngine {
     // where dFdx/dFdy of vWorldPos is degenerate. Turn lighting off for both.
     this.U.uLighting.value = (mode === 'surface') ? 1 : 0;
 
-    // FIX: while an imported model is on the stage, the mode is recorded and
-    // nothing else happens — the procedural mesh stays hidden and no points
-    // proxy is built. Before this, every mode button (and every preset apply,
-    // and RESET ALL) popped the built-in pyramid back inside the model, with
-    // nothing in the UI able to hide it again. PTS was worse than that: the
-    // proxy raises uPtStyle, the model's meshes share this very uniform block,
-    // and gl_PointCoord is undefined for triangles — the mask then discards
-    // the model entirely. setExternalModel(null) replays the mode recorded
-    // here, so the choice made meanwhile is not lost.
-    if (this.modelMeshes.length) {
-      this.U.uPtStyle.value = 0;
-      this.setAfterglow(false);
-      return;
-    }
-
+    // An imported model is a body like any other here: one geometry, this very
+    // material. It used to be drawn solid whatever the mode, because it came as
+    // many meshes with materials of their own, and both styles below are about one
+    // body. Everything from here on asks bodyOf() which one that is; the shape
+    // stays hidden behind a model, so it cannot pop back inside it.
     if (mode === 'wireframe') {
       this.gpuMat.wireframe = true;
       // Blending, the body under the lines, the fragment effect and the trail
@@ -2872,7 +2912,7 @@ export class RenderEngine {
       // a mode round-trip.
       this.setWireStyle(this.currentWireStyle);
     } else if (mode === 'points') {
-      this.gpuMesh.visible = false;
+      bodyOf(this).visible = false;
       const ptsMat = new THREE.ShaderMaterial({
         vertexShader: this.activeVS, fragmentShader: this.activeFS, uniforms: this.U,
         side: THREE.DoubleSide,
@@ -2893,7 +2933,7 @@ export class RenderEngine {
       // dispose note at the top of this method. The INDEX is not shared, and
       // that is the whole of _pointsGeometry: see it for why an index makes a
       // point cloud draw every vertex about six times.
-      this.gpuPtsProxy = new THREE.Points(this._pointsGeometry(this.gpuMesh.geometry), ptsMat);
+      this.gpuPtsProxy = new THREE.Points(this._pointsGeometry(bodyOf(this).geometry), ptsMat);
       this.scene.add(this.gpuPtsProxy);
       // Point size, mask, blending and trail all come from the style rather
       // than from a literal here — the proxy is rebuilt on every entry into
@@ -2913,9 +2953,7 @@ export class RenderEngine {
    *
    * Outside PTS the style is only remembered. Nothing to apply: the proxy does
    * not exist, and uPtStyle must stay 0 because gl_PointCoord is undefined for
-   * the triangles the mesh draws. An imported model is the same situation for
-   * the same reason — it draws triangles through this uniform block — so it
-   * gets the same treatment.
+   * the triangles the mesh draws.
    *
    * ── About the trail ──────────────────────────────────────────────────────
    * The smoke style borrows the composer's AfterimagePass: every frame blends
@@ -2934,7 +2972,7 @@ export class RenderEngine {
     this.currentParticleStyle = s ? name : 'squares';
     const style = s ?? RenderEngine.PARTICLE_STYLES.squares;
 
-    if (this.vizMode !== 'points' || this.modelMeshes.length) return;
+    if (this.vizMode !== 'points') return;
 
     this.U.uPointSize.value = style.size;
     this.U.uPtStyle.value   = style.mask;
@@ -2942,7 +2980,7 @@ export class RenderEngine {
     // the call that runs on every entry into PTS and on every style click. Put
     // it in the branch and a style change would leave it alone — which happens
     // to be right today and would stop being right the first time anything else
-    // lowered it. The guard above already refuses models and non-PTS modes.
+    // lowered it.
     if (this.U.uPtBand) this.U.uPtBand.value = 1.0;
     // Only the additive style needs it. An ordinary-blended particle never got
     // anything from the duplicates, so raising it there would brighten a look
@@ -2969,8 +3007,7 @@ export class RenderEngine {
    * The WIRE counterpart of setParticleStyle, with the same shape: the fields
    * that make a look move together in one call, and outside WIRE the style is
    * only remembered — the wire is not on screen, gpuMat is the SURF material
-   * (or hidden behind the points proxy), and the guard below refuses an
-   * imported model for the reason setParticleStyle gives.
+   * (or hidden behind the points proxy).
    *
    * ── Why gpuMat gets no needsUpdate here ─────────────────────────────────
    * Blending, transparency and depth write are draw state: three reads them off
@@ -2989,7 +3026,7 @@ export class RenderEngine {
     this.currentWireStyle = s ? name : 'classic';
     const style = s ?? RenderEngine.WIRE_STYLES.classic;
 
-    if (this.vizMode !== 'wireframe' || this.modelMeshes.length) return;
+    if (this.vizMode !== 'wireframe') return;
 
     if (this.U.uWireFx)   this.U.uWireFx.value   = style.fx;
     if (this.U.uWireGain) this.U.uWireGain.value = wireGainFor(style, this.nightly);
@@ -3031,17 +3068,17 @@ export class RenderEngine {
    * @param {'wire'|'rows'|'grid'|'contour'} kind — WIRE_STYLES `lines`
    */
   _syncWireLines(kind) {
-    const src = this.gpuMesh.geometry;
+    const body = bodyOf(this), src = body.geometry;
     const index = (kind === 'rows' || kind === 'grid') ? this._wireLineIndex(src, kind) : null;
     if (!index) {
       if (this.gpuWireLines) this.scene.remove(this.gpuWireLines);
-      // setWireStyle refuses a model, so the mesh is the one drawing here.
-      this.gpuMesh.visible = true;
+      body.visible = true;
       return;
     }
     const g = this._wireLinesGeo ??= new THREE.BufferGeometry();
     // Re-pointed onto whatever the mesh carries now, exactly as _pointsGeometry
     // does: a stale attribute left behind would be read against new positions.
+    releaseBuffers(g, src);
     for (const name of Object.keys(g.attributes)) {
       if (!src.attributes[name]) g.deleteAttribute(name);
     }
@@ -3051,7 +3088,7 @@ export class RenderEngine {
     g.boundingBox    = src.boundingBox    ?? null;
     const l = this.gpuWireLines ??= new THREE.LineSegments(g, this._wireLinesMaterial());
     if (l.parent !== this.scene) this.scene.add(l);
-    this.gpuMesh.visible = false;
+    body.visible = false;
   }
 
   /**
@@ -3138,9 +3175,9 @@ export class RenderEngine {
       if (this.gpuWireFill) this.scene.remove(this.gpuWireFill);
       return;
     }
-    const f = this.gpuWireFill ??= new THREE.Mesh(this.gpuMesh.geometry, this.gpuMat);
+    const f = this.gpuWireFill ??= new THREE.Mesh(bodyOf(this).geometry, this.gpuMat);
     f.renderOrder = -1;
-    f.geometry = this.gpuMesh.geometry;
+    f.geometry = bodyOf(this).geometry;
     if (kind === 'occlude') {
       f.material = this._wireOccluderMaterial();
       // Back to Object3D's own no-op hooks.
@@ -3388,21 +3425,23 @@ export class RenderEngine {
     // Re-pointed, not replaced: _pointsGeometry keeps one instance and moves it
     // onto the new buffers, so the proxy follows the shape without ever holding
     // an index — and without a geometry per swap that could never be disposed.
-    if (this.gpuPtsProxy) this.gpuPtsProxy.geometry = this._pointsGeometry(newGeo);
+    // Under a model the shape changes out of sight, and what is drawn is the model.
+    const shown = !this.modelMeshes?.length;
+    if (shown && this.gpuPtsProxy) this.gpuPtsProxy.geometry = this._pointsGeometry(newGeo);
     // The wire style's body draws gpuMesh's geometry itself, index and all, so
     // following the shape is one assignment — on stage or not, so a body kept
     // between visits never points at a geometry the rAF below disposes.
-    if (this.gpuWireFill) this.gpuWireFill.geometry = newGeo;
+    if (shown && this.gpuWireFill) this.gpuWireFill.geometry = newGeo;
     // The rows / grid lines need an index of their own for the new body — and
     // the new body may not be a grid at all, or may be one where the old was
     // not — so the sync decides, whenever such a style is live.
-    const wireLines = this.vizMode === 'wireframe' && !this.modelMeshes?.length
+    const wireLines = this.vizMode === 'wireframe' && shown
       ? RenderEngine.WIRE_STYLES[this.currentWireStyle]?.lines : null;
     if (wireLines === 'rows' || wireLines === 'grid') this._syncWireLines(wireLines);
     // Optional-chained because setShape is called by probes and tests against a
     // stub whose U carries only the uniforms that probe is about; a shape swap
     // must not depend on the band layer existing.
-    if (this.U?.uBandR) this.U.uBandR.value = bandRadiusOf(newGeo);
+    if (shown && this.U?.uBandR) this.U.uBandR.value = bandRadiusOf(newGeo);
 
     requestAnimationFrame(() => {
       // Guard against double-dispose: a rapid second swap may have already
@@ -3755,9 +3794,11 @@ export class RenderEngine {
     this._solarLighting(false);
   }
 
-  updateSolarSystem(bass) {
+  /** @param {number} dt  seconds since the last drawn frame: the planets keep the
+   *   clock's time, not the screen's. Their rates were set at 60 frames a second. */
+  updateSolarSystem(bass, dt = 1 / 60) {
     if (this.currentShape !== 'solar' || !this.solarGroup) return;
-    const k = 1 + bass * 1.5;
+    const k = (1 + bass * 1.5) * dt * 60;
     for (const p of this.solarPlanets) {
       const r = _orbitR(p.a, p.ecc, p.theta - p.peri);
       // Kepler's second law: equal areas in equal times, so the angular rate
@@ -4004,7 +4045,7 @@ export class RenderEngine {
     // The additive wire styles' gain — NIGHT_WIRE_GLOW. Only while a style is
     // live in WIRE: everywhere else uWireGain rests at 1 and setWireStyle reads
     // `nightly` itself on the way back in.
-    if (this.vizMode === 'wireframe' && !this.modelMeshes?.length && this.U?.uWireGain) {
+    if (this.vizMode === 'wireframe' && this.U?.uWireGain) {
       const style = RenderEngine.WIRE_STYLES[this.currentWireStyle] ?? RenderEngine.WIRE_STYLES.classic;
       this.U.uWireGain.value = wireGainFor(style, this.nightly);
     }

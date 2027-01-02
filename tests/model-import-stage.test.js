@@ -73,13 +73,16 @@ beforeEach(() => {
   host.setParticleStyle = n => RenderEngine.prototype.setParticleStyle.call(host, n);
   host._ptsGeo          = null;
   host._pointsGeometry  = g => RenderEngine.prototype._pointsGeometry.call(host, g);
+  host.setWireStyle     = n => RenderEngine.prototype.setWireStyle.call(host, n);
+  host._syncWireFill    = () => {};
+  host._syncWireLines   = () => {};
   host.setVizModeGPU    = m => RenderEngine.prototype.setVizModeGPU.call(host, m);
 });
 
 const vizMode  = m => host.setVizModeGPU(m);
 const applySrc = (vs, fs) => RenderEngine.prototype.applyShaderSource.call(host, vs, fs);
 const stage    = m => RenderEngine.prototype.setExternalModel.call(host, m);
-const modelMesh = () => ({ material: { vertexShader: 'OLD', fragmentShader: 'OLD' } });
+const modelMesh = () => ({ visible: true, geometry: { attributes: {}, morphAttributes: {} }, material: { vertexShader: 'OLD', fragmentShader: 'OLD' } });
 
 describe('an imported model owns the stage', () => {
 
@@ -92,41 +95,35 @@ describe('an imported model owns the stage', () => {
       'the built-in pyramid must not pop back inside the imported model');
   });
 
-  test('PTS while a model is up builds no proxy and leaves the mask down', () => {
-    stage([modelMesh()]);
+  test('PTS draws the model itself: its points, its mask, and its triangles put away', () => {
+    const m = modelMesh();
+    stage([m]);
     vizMode('points');
 
-    // `assert.ok(x === null)` and not `assert.equal(x, null)`: gpuPtsProxy is a
-    // THREE.Points holding a geometry, a material and a path back to the scene,
-    // and the failing branch of assert.equal formats it through util.inspect at
-    // depth 1000 and diffs it. Cheap here only by accident — this fixture's
-    // gpuMesh.geometry is a stub, so it costs 201 lines; the same proxy over a
-    // real 161² plane costs 361 241, which is how two VM boots died 2026-08-30.
-    assert.ok(host.gpuPtsProxy === null,
-      'a points proxy over hidden geometry is a second invisible drawer');
-    assert.equal(host.U.uPtStyle.value, 0,
-      'gl_PointCoord is undefined for the model triangles — a raised mask discards them');
-    assert.equal(host.gpuMesh.visible, false);
+    // `assert.ok`, not `assert.equal`: a failing equal prints a whole THREE.Points.
+    assert.ok(host.gpuPtsProxy, 'the cloud');
+    assert.ok(host.U.uPtStyle.value > 0);
+    assert.equal(m.visible, false, 'gl_PointCoord is undefined for triangles: under a raised mask none may be drawn');
+    assert.equal(host.gpuMesh.visible, false, 'and the shape stays out of it');
   });
 
-  test('importing while PTS is live lowers the mask that is already up', () => {
+  test('importing while PTS is live, and back to SURF: the mask never meets triangles', () => {
     vizMode('points');
     host.setParticleStyle('dots');
-    assert.ok(host.U.uPtStyle.value > 0, 'precondition: the mask is up for the point cloud');
-
-    stage([modelMesh()]);
-    assert.equal(host.U.uPtStyle.value, 0, 'the model must not be drawn through the sprite mask');
-    assert.ok(host.gpuPtsProxy === null,
-      'the points proxy survived the import and still draws the hidden geometry');
-  });
-
-  test('picking a particle style while a model is up does not raise the mask', () => {
-    vizMode('points');
-    stage([modelMesh()]);
-
-    host.setParticleStyle('dots');
+    const m = modelMesh();
+    stage([m]);
+    assert.ok(host.gpuPtsProxy && !m.visible && !host.gpuMesh.visible);
+    vizMode('surface');
     assert.equal(host.U.uPtStyle.value, 0);
-    assert.equal(host.currentParticleStyle, 'dots', 'but the choice is remembered for later');
+    assert.ok(m.visible && !host.gpuPtsProxy);
+  });
+
+  test('the model wears the one material every style is a setting of', () => {
+    const m = modelMesh();
+    stage([m]);
+    assert.ok(m.material === host.gpuMat);
+    vizMode('wireframe');
+    assert.equal(host.gpuMat.wireframe, true);
   });
 
   test('the shader editor reaches the model, not just the hidden mesh', () => {

@@ -80,7 +80,7 @@ async function boot(page, presets) {
     } catch (_) {}
   }, presets);
   await page.goto('/');
-  await page.locator('canvas').waitFor();
+  await page.locator('body > canvas').waitFor();
   await revealControl(page, '#btn-clip-play');
   await revealControl(page, '#btn-ar');
 }

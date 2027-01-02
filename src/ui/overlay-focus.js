@@ -52,6 +52,7 @@ export const OVERLAY_IDS = [
   'cam-editor-overlay',
   'audio-src-overlay',
   'output-overlay',
+  'film-overlay',
 ];
 
 /**

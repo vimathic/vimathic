@@ -6,6 +6,7 @@
 //
 // Called once from UIController.bindAll().
 
+import { SOUND_DEFAULTS } from '../sound-settings.js';
 import { DOM, elementOwnsKey } from '../dom.js';
 import { bindParamSliders, resetParamsToDefault, PARAMS, applyParam,
          NIGHT_SCHEME_FIRST, NIGHT_SCHEMES, ALL_SCHEMES, dragRange } from '../params.js';
@@ -36,7 +37,11 @@ export function bindControls(ui) {
   document.getElementById('next-btn').addEventListener('click',  () => a.nextTrack());
   document.getElementById('pl-clear').addEventListener('click',  () => { a.clearPlaylist(); ui.renderPL(); });
   document.getElementById('pl-drop') .addEventListener('click',  () => document.getElementById('audio-file').click());
-  document.getElementById('audio-file').addEventListener('change', e => { if (e.target.files.length) a.addFiles(e.target.files); });
+  document.getElementById('audio-file').addEventListener('change', e => {
+    if (e.target.files.length) a.addFiles(Array.from(e.target.files));
+    // Or the same file, picked again after CLEAR, would fire no 'change' at all.
+    e.target.value = '';
+  });
   document.body.addEventListener('dragover', e => e.preventDefault());
   document.body.addEventListener('drop',     e => { e.preventDefault(); if (e.dataTransfer.files.length) a.addFiles(e.dataTransfer.files); });
 
@@ -979,6 +984,7 @@ export function bindControls(ui) {
     // a control the user had forgotten was on.
     ui.autoColor?.disable();
     ui.autoMaterial?.disable();
+    ui.autoLook?.disable();
     // FIX(night): and NIGHT, which is a mode by the same test. Nothing undoes
     // it transitively: resetParamsToDefault sweeps only registered PARAMS and
     // AutoCycler.disable() leaves a pool alone. Left on, "back to the startup
@@ -990,6 +996,7 @@ export function bindControls(ui) {
     // starfield has no other writer". Neither holds: NIGHT has not touched the
     // stars since r6, and the starfield's own switch is STARS, reset below.
     ui.setNightly?.(false);
+    ui.setSoundShape?.(SOUND_DEFAULTS);
 
     // ── Visual mode + shape + formula ─────────────────────────────────────
     // FIX(#15, r3): route the viz-mode reset through the same engine call + UI
@@ -1073,6 +1080,7 @@ export function bindControls(ui) {
     cam.autoRot = false;
     cam.cb.onAutoRotChanged(false);
     cam.cpKeyframes = [];
+    cam.cpKfHeld = false;
     cam.cpSelectedKf = null;
     cam.buildTimeline();
 
@@ -1272,6 +1280,20 @@ export function bindControls(ui) {
     'h': 'k2',
     'j': 'k3',
   };
+  // The same hand under CYMATICS, where the letters above move nothing on
+  // screen. Neighbours keep their sense: V is still how big, C how it is wound.
+  const _sndParams = {
+    'c': 'sndDelay', 's': 'sndTrail', 'v': 'sndSize', 'x': 'sndWidth',
+    'b': 'sndSpin', 'n': 'sndLight', 'a': 'bloom',
+    // Bass and treble here too, as the level of their own voices.
+    'l': 'sndLow', 'k': 'sndHigh', 'z': 'sndHigh',
+  };
+  // On the plate the two that shape a thread shape the plate.
+  const _plateParams = { ..._sndParams, 'c': 'sndPlate', 's': 'sndShake', 'u': 'sndWave' };
+  const _dragParam = letter => {
+    const snd = ui.soundShape;
+    return (!snd?.on ? _fsParams : snd.settings.view === 'plate' ? _plateParams : _sndParams)[letter];
+  };
   /**
    * The drag keys being held, oldest first: physical key → the map letter it
    * went down as.
@@ -1321,6 +1343,7 @@ export function bindControls(ui) {
    * this rule J does not reach it there; MIDI, presets and RESET ALL do.
    */
   const _keyReaches = id => {
+    if (ui.soundShape?.on) return true;   // _sndParams names only what is shown
     const bank = _SLOT_BANK[id];
     return !bank || _slotBanks()[bank];
   };
@@ -1343,7 +1366,7 @@ export function bindControls(ui) {
   const _dragTarget = () => {
     const letters = [..._held.values()];
     for (let i = letters.length - 1; i >= 0; i--) {
-      const id = _fsParams[letters[i]];
+      const id = _dragParam(letters[i]);
       if (id && _keyReaches(id)) return id;
     }
     return null;
@@ -1383,8 +1406,8 @@ export function bindControls(ui) {
     // suggestion is accepted, and `undefined.toLowerCase()` threw (FIX(review
     // K7)).
     const key = (e.key ?? '').toLowerCase();
-    const id  = _fsParams[key];
-    if (!id) return;
+    if (!_fsParams[key]) return;
+    const id  = _dragParam(key);
     // Held from here, moved to the newest end of the set, whether or not its
     // bank is on the panel: a held key that does not reach its param is passed
     // over at every delta (_dragTarget), so the key held before it keeps the
@@ -1393,7 +1416,7 @@ export function bindControls(ui) {
     const slot = e.code || key;
     _held.delete(slot);
     _held.set(slot, key);
-    if (_keyReaches(id)) e.preventDefault();
+    if (id && _keyReaches(id)) e.preventDefault();
   });
   document.addEventListener('keyup', e => {
     // macOS delivers no keyup for a letter released while Cmd is down, so a
@@ -1625,7 +1648,11 @@ export function bindControls(ui) {
   const mdz = document.getElementById('model-drop-zone');
   const mfi = document.getElementById('model-file');
   mdz.addEventListener('click',  () => mfi.click());
-  mfi.addEventListener('change', e => { if (e.target.files[0]) ml.load(e.target.files[0], (v,p,m)=>ui.setLoading(v,p,m), ()=>({ vs:se.customVS, fs:se.customFS })); });
+  mfi.addEventListener('change', e => {
+    if (e.target.files[0]) ml.load(e.target.files[0], (v,p,m)=>ui.setLoading(v,p,m), ()=>({ vs:se.customVS, fs:se.customFS }));
+    // So that a model exported again under the same name can be picked again.
+    e.target.value = '';
+  });
   // FIX: ✕ CLEAR MODEL was revealed by every import and bound by nobody — an
   // imported model could not be removed for the rest of the session (clear()
   // was reached only from beforeunload). Clearing the file input too: without
@@ -1649,7 +1676,9 @@ export function bindControls(ui) {
   // ── Close any open modal on Escape ────────────────────────────────────────
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    ['shader-editor-overlay','cam-editor-overlay','audio-src-overlay','output-overlay'].forEach(id => {
+    ['shader-editor-overlay','cam-editor-overlay','audio-src-overlay','output-overlay','film-overlay'].forEach(id => {
+      // Escape must not hide a film that goes on being made behind the panel.
+      if (id === 'film-overlay' && ui.film?.running) return;
       document.getElementById(id)?.classList.remove('open');
     });
     // About has more to put away than the .open class — see closeAbout.
@@ -1701,7 +1730,8 @@ export function bindControls(ui) {
   // the house rule — this was the one lookup of #hotkey-hint by hand.
   const _hintFlash = [];
   ui.cancelHintFlash = () => { _hintFlash.forEach(clearTimeout); _hintFlash.length = 0; };
-  _hintFlash.push(setTimeout(() => {
+  // Keys, for whoever has them: on a phone this covered half the panel.
+  if (!globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches) _hintFlash.push(setTimeout(() => {
     DOM.hotkeyHint.classList.add('visible');
     _hintFlash.push(setTimeout(() => DOM.hotkeyHint.classList.remove('visible'), 3000));
   }, 1000));

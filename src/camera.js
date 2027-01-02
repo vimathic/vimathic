@@ -179,6 +179,9 @@ export class CameraSystem {
     this.cpSource     = null;
     this.cpParams     = { ...CP_DEFAULT_PARAMS };
     this.cpKeyframes  = [];
+    // Keyframes that came in a file wait for APPLY, as the script beside them
+    // does. Without this they ran under whatever script was already driving.
+    this.cpKfHeld     = false;
     this.cpSelectedKf = null;
     this._cpState     = { velY:0, phase:0 };
     // FIX(#13, r2): bank angle (radians) the last runScript() tick asked for —
@@ -298,6 +301,7 @@ export class CameraSystem {
     try {
       this.cpFn = new Function('ctx', `const {time,bass,mid,treble,beat,bpm,R,cam,target,state,p,sin,cos,abs,pow,lerp,clamp,orbit}=ctx; ${code}`);
       this.cpActive  = true;
+      this.cpKfHeld  = false;
       this.cpSource  = code;   // FIX: set with cpFn, so the two never disagree
       this._cpState  = { velY:0, phase:0 };
       // FIX(#13, r2): fresh script → fresh roll. Armed while auto-rotate is off
@@ -410,7 +414,7 @@ export class CameraSystem {
   }
 
   /**
-   * Per-frame evaluation of the active script. Builds the ctx bag once,
+   * One step of the active script, 60 a second (see advance()). Builds the ctx bag once,
    * runs the active keyframe (if any) as a pre-script, then the main
    * script. Both can mutate ctx.cam / ctx.target / ctx.fov / ctx.roll /
    * ctx.rotAngle; we copy the final values back onto the three.js camera
@@ -420,8 +424,7 @@ export class CameraSystem {
    * every frame would otherwise flood the console and steal frame budget;
    * the failure also surfaces to the status badge so the user sees what
    * broke. Keyframe errors are swallowed and do NOT disarm: the keyframe
-   * is usually still being edited, so it costs one caught exception per
-   * frame until it compiles or the user moves off it.
+   * is usually still being edited, so it is skipped until it compiles.
    */
   runScript(time, bass, mid, treble, beatInt) {
     if (!this.cpFn || !this.isScriptDriving()) return;
@@ -459,11 +462,17 @@ export class CameraSystem {
       },
     };
 
-    // Keyframe pre-script. Compiled per-tick (cheap for small snippets;
-    // not worth caching by string identity given the editor rewrites them
-    // frequently). Errors are swallowed because the user is usually mid-edit.
+    // Keyframe pre-script, compiled when its text changes: this runs 60 times a
+    // second, and each `new Function` left a program for the collector. Errors
+    // are swallowed because the user is usually mid-edit.
     const kfCode = this._resolveKeyframe(this._kfT ?? 0);
-    if (kfCode) try { new Function('ctx', `const {time,bass,mid,treble,beat,bpm,R,cam,target,state,p,sin,cos,abs,pow,lerp,clamp,orbit}=ctx; ${kfCode}`)(ctx); } catch (_) {}
+    if (kfCode) {
+      if (kfCode !== this._kfSource) {
+        this._kfSource = kfCode; this._kfFn = null;
+        try { this._kfFn = new Function('ctx', `const {time,bass,mid,treble,beat,bpm,R,cam,target,state,p,sin,cos,abs,pow,lerp,clamp,orbit}=ctx; ${kfCode}`); } catch (_) {}
+      }
+      try { this._kfFn?.(ctx); } catch (_) {}
+    }
 
     try {
       this.cpFn(ctx);
@@ -526,6 +535,58 @@ export class CameraSystem {
     this.camera.rotateZ(this.cpRoll);
   }
 
+  // ── The camera's own clock ───────────────────────────────────────────────
+  //
+  // Scripts and physics move by a step per call (state.phase += .012), and they
+  // were tuned at 60 calls a second. Called once per drawn frame, the same preset
+  // ran twice as fast on a 120 Hz screen and at half speed on a phone. They are
+  // called 60 times a second now: twice in a phone's frame, on every other frame
+  // at 120 Hz, and there the frames between are drawn between the two poses, or
+  // the camera would visibly tick under a body that glides. On a 60 Hz screen it
+  // is one call per frame and nothing in between, exactly as it always was.
+
+  /**
+   * @param {number} dt     seconds since the last drawn frame
+   * @param {Function} step one call of the script or the physics
+   */
+  advance(dt, step) {
+    let n = dt * 60;
+    // Whole steps to within the jitter of the timer are whole steps.
+    if (Math.round(n) >= 1 && Math.abs(n - Math.round(n)) < 0.1) n = Math.round(n);
+    const k = (this._clock ??= { lead: 0, prev: this._pose(), cur: this._pose(), shown: null });
+    // Put the last whole pose back, along with anything that moved the camera
+    // since: a flip, a preset, the tail of a drag.
+    if (k.shown) {
+      const now = this._pose();
+      for (let i = 0; i < 7; i++) { const d = now[i] - k.shown[i]; k.prev[i] += d; k.cur[i] += d; }
+      this._pose(k.cur);
+      k.shown = null;
+    }
+    k.lead -= n;
+    while (k.lead < -1e-6) {
+      k.prev = this._pose();
+      step();
+      k.lead++;
+    }
+    if (k.lead > 1e-6) {
+      k.cur = this._pose();
+      k.shown = k.cur.map((v, i) => v + (k.prev[i] - v) * k.lead);
+      this._pose(k.shown);
+    } else k.lead = 0;
+  }
+
+  /** Nothing drives the camera: the next driver starts from where it stands. */
+  rest() { this._clock = null; }
+
+  /** Position, target and field of view as seven numbers, read or written. */
+  _pose(p) {
+    const c = this.camera, t = this.orbit.target;
+    if (!p) return [c.position.x, c.position.y, c.position.z, t.x, t.y, t.z, c.fov];
+    c.position.set(p[0], p[1], p[2]);
+    t.set(p[3], p[4], p[5]);
+    if (c.fov !== p[6]) { c.fov = p[6]; c.updateProjectionMatrix(); }
+  }
+
   /**
    * Find the active keyframe at a given track fraction. The "active"
    * keyframe is the latest one whose t is ≤ elapsedFraction — i.e. the
@@ -537,7 +598,7 @@ export class CameraSystem {
    * through the editor UI, not hot-path code.
    */
   _resolveKeyframe(elapsedFraction = 0) {
-    if (!this.cpKeyframes.length) return null;
+    if (this.cpKfHeld || !this.cpKeyframes.length) return null;
     const sorted = [...this.cpKeyframes].sort((a,b) => a.t - b.t);
     let active = null;
     for (const kf of sorted) { if (kf.t <= elapsedFraction) active = kf; }

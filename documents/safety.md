@@ -26,6 +26,7 @@ The app uses your browser's `localStorage` to remember six things, and nothing e
 - `vimathic_presets` — saved presets you've named
 - `vimathic_persisted_state` — the look of your current session (shape, colours, formula, sliders, camera, and any Camera Programmer script or custom shader source you applied), so it is still there when you come back
 - `vimathic_midi_map` — MIDI controller mappings
+- `vimathic_panel_skin` — which skin the control panel wears
 - `vimathic_intro_cleared` — whether you've cleared the bundled intro track
 - `vimathic_about_last_tab` — which tab of this documentation you read last
 - `vimathic_about_seen` — a flag that the first-launch tour has been seen
@@ -80,6 +81,7 @@ VIMATHIC stands on the shoulders of these open-source projects — with gratitud
 
 - [Three.js](https://threejs.org) — MIT License, © mrdoob and contributors
 - [gif.js](https://github.com/jnordberg/gif.js) — MIT License, © Johan Nordberg
+- mp4-muxer and webm-muxer — MIT License, © Vanilagy
 - [micromark](https://github.com/micromark/micromark) — MIT License, © Titus Wormer
 - [micromark-extension-gfm-table](https://github.com/micromark/micromark-extension-gfm-table) — MIT License, © Titus Wormer
 - [Vite](https://vitejs.dev) — MIT License, © Yuxi (Evan) You and Vite contributors

@@ -5,6 +5,11 @@
  * https://github.com/vimathic/vimathic
  */
 
+import { SoundShape } from './sound-shape.js';
+import { FilmMaker } from './film.js';
+import { bindFilmModal } from './ui/film-modal.js';
+import { bindSoundShapeUI } from './ui/sound-shape-ui.js';
+import { bindPanelSkin } from './ui/panel-skin.js';
 import { AudioEngine }  from './audio.js';
 import { RenderEngine } from './render.js';
 import { ShaderEditor, ModelLoader } from './shaders.js';
@@ -18,6 +23,7 @@ import { MIDIController, ShuffleBag } from './utils.js';
 import { applyParam, syncParamUI, NIGHT_SCHEMES, ALL_SCHEMES, nextInPool, PARAMS } from './params.js';
 import { OutputManager, SecondScreen } from './outputs.js';
 import { GifRecorder, WebmRecorder } from './recorder.js';
+import { keepAwake } from './keep-awake.js';
 import { MathVisualizer } from './math-visualizer.js';
 import { getAllFormulasList } from './math-collections.js';
 import { FormulaPicker, isMathValue } from './formula-picker.js';
@@ -160,8 +166,24 @@ const ui = new UIController({
 });
 ui.bindAll();
 
+const sound = new SoundShape(render, audio);
+render.soundShape = sound;   // where PARAMS reads it from
+bindSoundShapeUI(ui, sound);
+bindPanelSkin();   // after it: that one reads the rows in the order of index.html
+
 const clip = new ClipPlayer(ui);
 ui.bindClip(clip);
+const film = new FilmMaker({ audio, render, mathViz, ui, clip, sound });
+keepAwake(() => audio.isPlaying || film.running || clip.playing || webmRec.recording || gifRec.recording || gifRec.encoding);
+bindFilmModal(ui, film, {
+  // STOP MOTION would film one still, and a recorder would film the film.
+  release() {
+    if (isFrozen) DOM.btnFreezeFrame.click();
+    if (gifRec.recording || gifRec.encoding || webmRec.recording) return 'Stop the recording first.';
+    output.stopAll();
+    return '';
+  },
+});
 
 // ── Startup state ──────────────────────────────────────────────────────────
 // HTML defaults: shape=pyramid-smooth, color=16 (Amber), mode=wireframe,
@@ -177,25 +199,16 @@ mathViz.setFormula('differentialEqs', 'pendulumNonLinear');
 // beforeunload flush, so from this point on the state survives reloads.
 ui.bootPersist();
 
-// ── The file:// deploy costs two things, and said nothing about either ──────
+// ── The file:// deploy costs one thing, and said nothing about it ───────────
 //
 // README advertises `dist/index.html ← open in any modern browser, no server
 // needed` and "Share it as a file attachment. Open from USB. Works offline."
-// Two of those words are doing more work than the code can support:
-//
-//   • The math worker cannot be built at all. A page opened over file:// has
-//     origin `null`, and a module Worker cannot be constructed from one, so
-//     every deform runs on the main thread for the whole session.
-//   • The bundled intro track cannot be fetched. fetch() refuses the file
-//     scheme, so the playlist starts empty.
-//
-// Both degrade rather than break — the app runs, slower and quieter — and both
-// used to report only to the console, each under a comment claiming file://
-// was supported. One line on screen, once, naming what is missing and what to
-// do about it. Not an error: this deploy is a documented, working one, and the
-// operator chose it. It is only that they were owed the trade-off.
+// The bundled intro track cannot be fetched from there — fetch() refuses the file
+// scheme — so the playlist starts empty. One line on screen, once. (The math
+// worker used to be the second cost; the page carries its own copy now, see
+// plugins/vimathic-inline-worker.js.)
 if (globalThis.location?.protocol === 'file:') {
-  ui._showToast('Opened as a file: no math worker, no intro track. Serve the folder over http for full speed.');
+  ui._showToast('Opened as a file, so without the intro track: add music of your own.');
 }
 
 // ── Hotkeys ───────────────────────────────────────────────────────────────────
@@ -362,7 +375,18 @@ window.addEventListener('keydown', e => {
   // `?? ''`: Chrome dispatches key events with no `key` when an autofill
   // suggestion is accepted; elementOwnsKey above already copes, this did not
   // (FIX(review K7)).
-  switch ((e.key ?? '').toLowerCase()) {
+  // F, D, T and R pick a formula, a shape, a material and all three. Under
+  // CYMATICS none is drawn, and changing them unseen would surprise on the way
+  // back. D and R do the same job for what is on screen: a look, not a figure.
+  let key = (e.key ?? '').toLowerCase();
+  if (sound.on) {
+    // On the plate: T for touch, F for fresh sand. A thread has neither.
+    if (key === 'f') { ui.freshSand(); return; }
+    if (key === 't') { ui.toggleTouch(); return; }
+    if (key === 'd') { ui.nextSoundLook(); return; }
+    if (key === 'r') { ui.randomSoundLook(); key = 'q'; }
+  }
+  switch (key) {
     case ' ':          e.preventDefault(); audio.togglePlay(); break;
     case 'arrowleft':  e.preventDefault(); audio.prevTrack();  break;
     case 'arrowright': e.preventDefault(); audio.nextTrack();  break;
@@ -438,6 +462,7 @@ window.addEventListener('keydown', e => {
     // W — flip to the other side of the subject. The camera system owns
     // rotAngle and the camera, so it owns the turn; see flipAzimuth().
     case 'w': camera.flipAzimuth(); break;
+    case 'm': ui.setSoundShape({ on: !sound.on }); break;
     // G — fade grid in/out. Was 'C' historically; moved to G when C was
     // claimed by the hold-and-drag alias for Wave Intensity (see
     // controls.js _fsParams). Single-letter alias for 'grid'.
@@ -485,11 +510,22 @@ window.addEventListener('keydown', e => {
   }
 });
 
+// A call, an alarm or a locked screen can stop the sound under a player that
+// still says it plays. Coming back to the tab is the moment to start it again.
+document.addEventListener('visibilitychange', () => {
+  const ctx = audio.audioCtx;
+  if (!document.hidden && audio.isPlaying && ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
+});
+
 // ── Resize ────────────────────────────────────────────────────────────────────
 window.addEventListener('resize', () => render.onResize());
 
 // ── Cleanup ───────────────────────────────────────────────────────────────────
-window.addEventListener('beforeunload', () => {
+// pagehide, not beforeunload: that one asks, and the answer can be "stay" — the
+// film maker makes the browser ask — which left a page whose sound and worker
+// had already been torn down. `persisted`: kept in memory, and may come back.
+window.addEventListener('pagehide', e => {
+  if (e.persisted) return;
   audio.dispose();
   // cancel(), not clear(): nothing should arrive after this point, and an
   // import in flight is the one thing that still could.
@@ -501,10 +537,12 @@ window.addEventListener('beforeunload', () => {
   if (webmRec.recording)                    webmRec.abort();
   render.disposeCPUResources();
   mathViz.dispose();
+  sound.plate?.plate.dispose();
 });
 
 // ── Freeze-frame & grid toggle ────────────────────────────────────────────────
 let isFrozen = false;
+let frozenSound = false;   // the mode the held picture shows
 
 
 DOM.btnFreezeFrame.addEventListener('click', () => {
@@ -529,9 +567,6 @@ DOM.btnToggleGrid.addEventListener('click', () => {
   DOM.btnToggleGrid.style.opacity = render.grid.visible ? '1' : '0.45';
 });
 
-// Throttle uniform pushes: 30 fps on mobile, 60 fps on desktop.
-const UNIFORM_INTERVAL = isMobile ? 33 : 16;
-
 // Render-rate cap. On mobile we halve the rAF rate so the entire
 // animate() body runs at ~30 fps (or ~60 on 120Hz ProMotion displays
 // instead of 120). Audio analysis, math worker tick, and composer
@@ -546,7 +581,7 @@ const UNIFORM_INTERVAL = isMobile ? 33 : 16;
 const RENDER_FRAME_SKIP = isMobile ? 2 : 1;
 let renderFrameCounter = 0;
 
-let time = 0, frames = 0, lastT = performance.now(), lastUniformUpdate = 0;
+let time = 0, frames = 0, lastT = performance.now();
 // FIX(#50): frame stamp for the formula clock's dt. Deliberately separate from
 // `lastT`, which is the FPS counter's one-second window and resets once a
 // second — a dt taken from it would run the clock at 1/20th speed.
@@ -587,13 +622,9 @@ function animate() {
   //   • The 1e-4 floor is load-bearing: performance.now() is coarsened by
   //     browsers, dt = 0 is reachable and would mute the tick counter in
   //     math-collections.js.
-  // Known gap, left deliberately: camera.updatePhysics and
-  // render.updateSolarSystem still advance per call, so they keep the old
-  // frame-rate dependence. Fixing only `time` also SPLITS one pair: the
-  // cosmos camera's sin(time·k) wobble now runs in real time next to an
-  // orbit angle and damper that stay per-call — before this fix the two
-  // were consistently wrong together at every refresh rate. See
-  // MATHEMATICAL_ACCURACY.md, "The clock".
+  // The camera keeps the same time: camera.advance() below runs its scripts and
+  // physics 60 times a second whatever the screen does, and the planets of Solar
+  // System take dt. See MATHEMATICAL_ACCURACY.md, "The clock".
   //
   // FIX(#8) still holds: the visual clock stops under freeze, the audio clock
   // does not. `lastFrameT` updates unconditionally so STOP MOTION stays an
@@ -608,7 +639,7 @@ function animate() {
   // FIX(#8): hoisted ABOVE the freeze gate. STOP MOTION must freeze the
   // PICTURE, not the audio pipeline. Everything inside audio.update() that is
   // obliged to keep ticking lives here: _checkCrossfadeCleanup(), the beat
-  // detector, _trackBpm() and _updateSeek(). Crossfade cleanup in particular is
+  // detector, the tempo and _updateSeek(). Crossfade cleanup in particular is
   // polled on audioCtx.currentTime rather than scheduled with setTimeout
   // precisely so it cannot be starved (see audio.js _checkCrossfadeCleanup) —
   // freezing mid-crossfade used to leave the outgoing AudioBufferSourceNode and
@@ -636,25 +667,34 @@ function animate() {
 
   // Freeze holds the last composed frame but skips the visual updates below.
   if (isFrozen) {
+    // A switch under STOP MOTION is a cut: nothing here advances a change-over.
+    if (sound.active && sound.on !== frozenSound) sound.snap();
+    frozenSound = sound.active;
     render.composer.render();
     return;
   }
 
+  frozenSound = sound.on;
+
   // Sync detected BPM to camera programmer context.
   camera.estimatedBpm = audio.estimatedBpm;
 
-  // Math formula CPU geometry update (when active).
-  mathViz.tick(time);
+  // Math formula CPU geometry update (when active). Under CYMATICS no formula
+  // is on screen, so none is computed.
+  if (sound.active) sound.update(dt, now);
+  else mathViz.tick(time);
 
-  // Push audio values to GPU uniforms (throttled, see UNIFORM_INTERVAL).
-  if (now - lastUniformUpdate >= UNIFORM_INTERVAL) {
-    lastUniformUpdate = now;
-    render.updateUniforms(time, audio);
-  }
+  // Push the clock and the audio to the shaders, on every frame that is drawn.
+  // This used to sit behind a throttle of 16 ms (33 on a phone), which is one
+  // frame to within the jitter of the timer: a frame that came 0.1 ms early was
+  // drawn with the clock of the one before. Measured on the phone path, 4 frames
+  // in 30 repeated their neighbour, and a 120 Hz screen saw every second one
+  // repeated. The push is a few dozen assignments; the stutter was visible.
+  render.updateUniforms(time, audio);
 
   // Lights + environment.
   render.updateLights(time, audio);
-  render.updateSolarSystem(audio.bass);
+  render.updateSolarSystem(audio.bass, dt);
   render.updateGlitch();
 
   // Camera. FIX(#13, r3): gate the script branch on camera.isScriptDriving()
@@ -662,14 +702,14 @@ function animate() {
   // the same predicate, and the two must not disagree about whether it runs.
   if (camera.isScriptDriving()) {
     camera.setElapsedForKeyframe(audio.getElapsedFraction());
-    camera.runScript(time, audio.bass, audio.mid, audio.treble, audio.beatInt);
+    camera.advance(dt, () => camera.runScript(time, audio.bass, audio.mid, audio.treble, audio.beatInt));
   } else if (camera.autoRot && !camera.userInt && !camera.tweenHold) {
     // tweenHold: a preset or clip step is tweening the camera right now, and
     // physics writing position on the same frame would make the tween
     // invisible. It used to be expressed by switching autoRot off, which is
     // the user's own setting — see the flag's note in camera.js.
-    camera.updatePhysics(time, audio.bass, audio.mid, audio.treble, audio.beatInt);
-  }
+    camera.advance(dt, () => camera.updatePhysics(time, audio.bass, audio.mid, audio.treble, audio.beatInt));
+  } else camera.rest();
 
   render.orbit.update();
   // FIX(#13, r2): the camera programmer's roll goes on HERE — after the frame's

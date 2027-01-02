@@ -49,6 +49,7 @@
 // ceilings (LIMITS.maxDurationMs, _frameBudget) still bound every run.
 
 import GIF from 'gif.js';
+export { downloadBlob } from './download.js';
 import gifWorkerSource from 'gif.js/dist/gif.worker.js?raw';
 
 // ── Inline gif.js worker as a Blob URL ───────────────────────────────────
@@ -101,7 +102,7 @@ export function gifFramePlan(fps, capMs) {
   return { frameDelay, frames: Math.max(1, Math.round(capMs / frameDelay)) };
 }
 
-function makeScratchCanvas(w, h) {
+export function makeScratchCanvas(w, h) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   return c;
@@ -150,7 +151,7 @@ function coverRect(srcW, srcH, dstW, dstH) {
  * @param {number} canvasWidth   — drives horizontal (right-edge) position
  * @param {number} canvasHeight  — drives font size + vertical position
  */
-function drawWatermark(ctx, canvasWidth, canvasHeight) {
+export function drawWatermark(ctx, canvasWidth, canvasHeight) {
   // Half the old footprint: ~2.25% of height (was 4.5%). Clamped at 9px so
   // it doesn't vanish on small/extreme aspect ratios.
   const fontSize = Math.max(9, Math.round(canvasHeight * 0.0225));
@@ -566,6 +567,8 @@ export class GifRecorder {
     this._stopTimer = null;
     this._captureTimer = null;
 
+    this._holdLastFrame();
+
     // Un-hijack the audio engine's beat handler if we patched it.
     if (this._audioEngine && this._beatHandlerOriginal !== null) {
       this._audioEngine.cb.onBeat = this._beatHandlerOriginal;
@@ -654,6 +657,16 @@ export class GifRecorder {
     // user clicking mid-bar would lose half a bar of their N-beat clip.
     if (this._waitingForFirstBeat) {
       this._waitingForFirstBeat = false;
+      // With the tempo known, N beats is a length. Counting hits is not: a bass
+      // line hits between the beats, and the loop closed in the middle of one.
+      const bpm = this._audioEngine?.tempo?.bpm;
+      if (bpm) {
+        const ms = Math.min(LIMITS.maxDurationMs, this._beatsTarget * 60_000 / bpm);
+        this._totalFrames = this._frameBudget = Math.max(1, Math.round(ms / this._frameDelay));
+        this._beatsTarget = Infinity;
+        clearTimeout(this._stopTimer);
+        this._stopTimer = setTimeout(() => this.stop(), ms);
+      }
       this._startCaptureLoop();
       return;
     }
@@ -661,6 +674,22 @@ export class GifRecorder {
     if (this._beatsSeen >= this._beatsTarget) {
       this.stop();
     }
+  }
+
+  /**
+   * The frame before this moment stays up until this moment. A phone busy drawing
+   * misses capture slots, and with the same delay on every frame the GIF played
+   * as many times faster as slots were missed. Counted in whole slots from the
+   * start, so an even take keeps its even delays.
+   */
+  _holdLastFrame() {
+    const last = this._gif?.frames?.at?.(-1);
+    if (!last || this._slotZero == null) return;
+    const slot = Math.round((performance.now() - this._slotZero) / this._frameDelay);
+    const held = Math.max(1, slot - this._slot);
+    last.delay = held * this._frameDelay;
+    this._slot += held;
+    this._frameBudget -= held - 1;
   }
 
   /**
@@ -685,6 +714,8 @@ export class GifRecorder {
     sctx.imageSmoothingQuality = 'high';
     const w = this._scratch.width;
     const h = this._scratch.height;
+
+    this._slotZero = performance.now(); this._slot = 0;
 
     const capture = () => {
       if (!this.recording) return;
@@ -713,6 +744,7 @@ export class GifRecorder {
         // Watermark goes AFTER the frame copy so it overlays the scene,
         // not the other way round.
         drawWatermark(sctx, w, h);
+        this._holdLastFrame();
         this._gif.addFrame(this._scratch, { delay: this._frameDelay, copy: true });
 
         this._frameBudget--;
@@ -720,7 +752,7 @@ export class GifRecorder {
         // _totalFrames to subtract the budget from.
         this._framesCaptured++;
         if (this._totalFrames > 0) {
-          this.cb.onProgress(this._framesCaptured / this._totalFrames);
+          this.cb.onProgress(1 - Math.max(0, this._frameBudget) / this._totalFrames);
         }
 
         if (this._frameBudget <= 0) {
@@ -847,9 +879,11 @@ export class WebmRecorder {
       'video/webm;codecs=vp9',
       'video/webm;codecs=vp8',
       'video/webm',
+      // Safari records nothing else.
+      'video/mp4',
     ];
     const mimeType = candidates.find(t => MediaRecorder.isTypeSupported(t));
-    if (!mimeType) { this.cb.onError('No supported WebM codec'); return; }
+    if (!mimeType) { this.cb.onError('No supported video codec'); return; }
 
     try {
       // ── Composite canvas ────────────────────────────────────────────
@@ -996,23 +1030,4 @@ export class WebmRecorder {
     this._compCtx    = null;
     this._chunks = [];
   }
-}
-
-// ── Helper: trigger a browser download for any Blob ──────────────────────
-/**
- * Build a temporary <a download> for `blob`, click it, then revoke the
- * object URL. The 1-second delay before revoke is intentional: in some
- * Chromium builds, revoking the URL synchronously after the click aborts
- * the download (the browser hasn't fully read the URL yet). A delayed
- * revoke gives it the time it needs and still releases the URL promptly.
- */
-export function downloadBlob(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

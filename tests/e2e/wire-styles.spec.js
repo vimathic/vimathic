@@ -41,7 +41,7 @@ test.describe('Wire style', () => {
   test('the row is there at boot, belongs to WIRE, and the pick survives leaving it', async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
 
     const wrap = page.locator('#wire-style-wrap');
     const sel  = page.locator('#wire-style-sel');
@@ -77,7 +77,7 @@ test.describe('Wire style', () => {
 
   test('a preset carries the style, and RESET ALL goes back to Classic', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
 
     const sel = page.locator('#wire-style-sel');
     await sel.selectOption('scan');
@@ -101,7 +101,7 @@ test.describe('Wire style', () => {
   test('every style still links under a custom shader from the editor', async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
 
     await revealControl(page, '#btn-open-editor');
     await page.locator('#btn-open-editor').click();

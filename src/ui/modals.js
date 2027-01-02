@@ -458,7 +458,7 @@ function bindRecordingSection(ui, setOutFeedback) {
         // future codec list adds an mp4 fallback.
         const ext = meta.mimeType.includes('webm') ? 'webm' : 'mp4';
         downloadBlob(blob, `vimathic-${Date.now()}.${ext}`);
-        setOutFeedback(`✓ WebM saved: ${meta.sizeMb.toFixed(1)} MB`, 'var(--green)');
+        setOutFeedback(`✓ ${ext === 'webm' ? 'WebM' : 'MP4'} saved: ${meta.sizeMb.toFixed(1)} MB`, 'var(--green)');
       };
       webm.cb.onError    = msg => {
         setRecording(false);
@@ -702,7 +702,8 @@ function bindCameraEditor(ui) {
       // Drag to retime. We listen on document for mousemove/mouseup so
       // the drag continues even if the cursor leaves the marker — the
       // standard pattern for slider-like draggables.
-      el.addEventListener('mousedown', e => {
+      // Pointer events: a finger drags it as well as a mouse.
+      el.addEventListener('pointerdown', e => {
         e.preventDefault();
         const rect = bar.getBoundingClientRect();
         const move = ev => {
@@ -710,12 +711,14 @@ function bindCameraEditor(ui) {
           el.style.left = (kf.t * 100) + '%';
         };
         const up = () => {
-          document.removeEventListener('mousemove', move);
-          document.removeEventListener('mouseup', up);
+          document.removeEventListener('pointermove', move);
+          document.removeEventListener('pointerup', up);
+          document.removeEventListener('pointercancel', up);
           cam.cb.onTimelineRender(cam.cpKeyframes, cam.cpSelectedKf);
         };
-        document.addEventListener('mousemove', move);
-        document.addEventListener('mouseup', up);
+        document.addEventListener('pointermove', move);
+        document.addEventListener('pointerup', up);
+        document.addEventListener('pointercancel', up);
       });
       bar.appendChild(el);
     });
@@ -1128,7 +1131,7 @@ function bindMIDI(ui) {
         'border:1px solid ' + (m === 'absolute' ? 'rgba(255,200,0,.4)' : 'rgba(0,255,200,.4)') + ';' +
         'color:' + (m === 'absolute' ? '#fc0' : '#0fc') + ';' +
         'border-radius:4px;padding:3px 5px;cursor:pointer;font-size:8px;font-family:var(--mono);' +
-        'flex-shrink:0;box-sizing:border-box;letter-spacing:.5px;min-width:32px;text-align:center;';
+        'flex-shrink:0;width:auto;margin:0;box-sizing:border-box;letter-spacing:.5px;min-width:32px;text-align:center;';
     };
     _paintMode(mode);
     modeBtn.addEventListener('click', () => {
@@ -1141,11 +1144,11 @@ function bindMIDI(ui) {
     const reLearnBtn = document.createElement('button');
     reLearnBtn.textContent = '⊙'; reLearnBtn.title = 'Re-learn CC for this param';
     reLearnBtn.style.cssText = 'background:none;border:1px solid rgba(255,58,122,.2);color:#f3a;' +
-      'border-radius:4px;padding:3px 6px;cursor:pointer;font-size:11px;flex-shrink:0;box-sizing:border-box';
+      'border-radius:4px;padding:3px 6px;cursor:pointer;font-size:11px;flex-shrink:0;width:auto;margin:0;box-sizing:border-box';
     reLearnBtn.addEventListener('click', () => _startLearn(paramId));
     const delBtn = document.createElement('button');
     delBtn.textContent = '✕';
-    delBtn.style.cssText = 'background:none;border:none;color:#f44;cursor:pointer;font-size:12px;padding:2px 5px;flex-shrink:0;box-sizing:border-box';
+    delBtn.style.cssText = 'background:none;border:none;color:#f44;cursor:pointer;font-size:12px;padding:4px 7px;flex-shrink:0;width:auto;margin:0;box-sizing:border-box';
     delBtn.addEventListener('click', () => { midi.setMapping(cc, 'none'); _renderMappings(); });
     row.append(ccLabel, sel, modeBtn, reLearnBtn, delBtn);
     return row;

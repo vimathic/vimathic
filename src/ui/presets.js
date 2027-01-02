@@ -7,6 +7,7 @@
 // from becoming a 1500-line monolith.
 
 import { DOM } from '../dom.js';
+import { downloadBlob } from '../download.js';
 import { PARAMS, applyParam } from '../params.js';
 import { clampFov } from '../camera.js';
 import { selectShape } from '../shapes.js';
@@ -50,6 +51,8 @@ const STATE_FIELDS = [
   // happened to be left, so it rendered differently depending on session
   // history — the same defect bandDepth had before v3.
   'bandCharacter',
+  // CYMATICS and its settings. A file without it is a formula preset.
+  'soundShape',
 ];
 
 /**
@@ -293,6 +296,7 @@ export const PresetMixin = {
       // the starfield as the operator has it.
       nightly:     r.nightly ?? false,
       bandCharacter: this.audio?.bandCharacter !== false,
+      ...(this.soundShape?.on ? { soundShape: { ...this.soundShape.settings } } : {}),
 
       // ── Camera ──────────────────────────────────────────────────────────
       camera: {
@@ -313,6 +317,8 @@ export const PresetMixin = {
         code:      camCode,           // see FIX(#17) above
         params:    { ...cam.cpParams },
         keyframes: cam.cpKeyframes.map(kf => ({ t: kf.t, code: kf.code })),
+        // Imported and not applied yet: saving the look does not start them.
+        ...(cam.cpKfHeld ? { held: true } : {}),
       },
 
       // ── Custom shader ───────────────────────────────────────────────────
@@ -428,6 +434,10 @@ export const PresetMixin = {
     // follows the engine. No opinion, no change, as with nightly below: an
     // optional field, so no version bump (see CURRENT_PRESET_VERSION).
     if (s.starsOn != null) this.setStars?.(!!s.starsOn);
+    // A snapshot that draws something decides which engine draws it. Only the
+    // mode goes off for a formula preset: the settings wait for the next time.
+    if (s.soundShape) this.setSoundShape?.(s.soundShape);
+    else if (s.shape || s.gpuSelVal != null) this.setSoundShape?.({ on: false });
     // keepPalette: the snapshot's own colorIdx was applied above, through
     // PARAM_FIELDS. Without it NIGHT would drag a bright-palette snapshot to
     // scheme 44 on restore — the switch-on nudge is for a hand on the button,
@@ -832,6 +842,7 @@ export const PresetMixin = {
         cam.cb.onParamsChanged?.();
       }
       cam.cpKeyframes = sanitizeKeyframes(cs.keyframes);
+      cam.cpKfHeld = !!cs.held && cam.cpKeyframes.length > 0;
       cam.cpSelectedKf = null;
       cam.buildTimeline();
       if (cs.active && code) {
@@ -840,9 +851,11 @@ export const PresetMixin = {
         // The script silently did not arm while the apply reported success, so
         // the camera just sat where the tween left it with nothing saying why.
         const arm = () => {
+          const held = cam.cpKfHeld;
           if (cam.loadScript(code) === false) {
             this._showToast('⚠ Preset camera script did not parse — not running', true);
           }
+          cam.cpKfHeld = held;   // only APPLY in the editor lets imported keyframes go
         };
         if (s.camera) {
           // Camera tween in flight — defer script activation to onDone.
@@ -1127,7 +1140,9 @@ export const PresetMixin = {
           // The STARS wish, which is what captureState writes — not
           // stars.visible. A click on the button already schedules a save
           // through the panel listener; this covers any path from outside it.
-          safe(() => r.starsOn),
+          safe(() => r.starsOn), safe(() => r.nightly), safe(() => a.bandCharacter),
+          // Cymatics, which MIDI, the drag keys and the plate change outside the panel.
+          safe(() => JSON.stringify(this.soundShape?.settings ?? {})),
           safe(() => cp.x.toFixed(2)), safe(() => cp.y.toFixed(2)), safe(() => cp.z.toFixed(2)),
           safe(() => ct ? `${ct.x.toFixed(2)},${ct.y.toFixed(2)},${ct.z.toFixed(2)}` : ''),
           // FIX: the comment below claims "It covers what the snapshot covers
@@ -1147,7 +1162,7 @@ export const PresetMixin = {
           safe(() => cam?.cpActive),
           safe(() => cam?.cpSource ?? DOM.ceCode?.value),
           safe(() => JSON.stringify(cam?.cpParams ?? {})),
-          safe(() => (cam?.cpKeyframes ?? []).map(k => `${k.t} ${k.code}`).join('')),
+          safe(() => (cam?.cpKeyframes ?? []).map(k => `${k.t}\x00${k.code}`).join('\x01')),
           ...params,
         ].join('|');
       } catch (_) { return ''; }
@@ -1161,16 +1176,15 @@ export const PresetMixin = {
     // beforeunload runs synchronously, so localStorage.setItem must complete
     // here — no chance for a debounced write to land afterward.
     window.addEventListener('beforeunload', () => this._persistNow());
+    // A phone closes a tab without 'beforeunload'; it does say 'pagehide'.
+    window.addEventListener('pagehide', () => this._persistNow());
   },
 
   // ── Export: download JSON ─────────────────────────────────────────────────
   exportSettings() {
     const state = this.captureState();
     const blob  = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-    const url   = URL.createObjectURL(blob);
-    const a     = document.createElement('a');
-    a.href = url; a.download = `vimathic_state_${Date.now()}.json`; a.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, `vimathic_state_${Date.now()}.json`);
   },
 
   // ── Import: load JSON file → applyState ─────────────────────────────────
@@ -1268,10 +1282,11 @@ export const PresetMixin = {
       scriptCode = parts.join('\n\n');
       // Always disable auto-run — user must manually open Camera Programmer
       // and click Apply to actually execute. This prevents drive-by execution.
-      // Note this flag has no keyframe equivalent: a resolved keyframe runs
-      // whenever any main script is driving, so consent is the only layer
-      // that covers the keyframe half.
+      // The keyframes are held the same way: a resolved keyframe runs whenever
+      // any main script is driving, and since the app opens with one (Top Flip)
+      // an imported keyframe used to start the moment it was kept.
       cs.active = false;
+      cs.held = true;
     }
     return { state, _hasScript: hasScript, scriptCode };
   },
@@ -1388,7 +1403,10 @@ export const PresetMixin = {
   },
 
   _loadPresetList() {
-    try { return JSON.parse(localStorage.getItem('vimathic_presets') || '[]'); } catch (_) { return []; }
+    try {
+      const list = JSON.parse(localStorage.getItem('vimathic_presets') || '[]');
+      return Array.isArray(list) ? list.filter(p => p && typeof p.name === 'string') : [];
+    } catch (_) { return []; }
   },
 
   /**
@@ -1511,7 +1529,7 @@ export const PresetMixin = {
       // Load button
       const loadBtn = document.createElement('button');
       loadBtn.className = 'preset-load-btn';
-      loadBtn.style.cssText = 'flex:1;text-align:left;background:rgba(0,255,200,.06);' +
+      loadBtn.style.cssText = 'flex:1;margin:0;text-align:left;background:rgba(0,255,200,.06);' +
         'border:1px solid rgba(0,255,200,.2);border-radius:4px;color:#0fc;font-size:10px;' +
         'font-family:var(--mono);padding:4px 6px;cursor:pointer;overflow:hidden;' +
         'white-space:nowrap;text-overflow:ellipsis;min-width:0';
@@ -1545,8 +1563,10 @@ export const PresetMixin = {
 
       // Delete button — compact (×8px, no padding around the cross)
       const delBtn = document.createElement('button');
+      // width:auto — every button is 100% wide unless it says otherwise, and this one
+      // took the whole row: the name beside it was left one letter of space.
       delBtn.style.cssText = 'background:none;border:none;color:#777;cursor:pointer;' +
-        'font-size:10px;line-height:1;padding:2px 3px;flex-shrink:0;opacity:0.6;' +
+        'width:auto;margin:0;font-size:11px;line-height:1;padding:7px 8px;flex-shrink:0;opacity:0.6;' +
         'transition:opacity .15s,color .15s';
       delBtn.title = 'Delete';
       delBtn.textContent = '✕';

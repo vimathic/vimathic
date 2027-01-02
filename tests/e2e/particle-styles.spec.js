@@ -30,7 +30,7 @@ test.describe('Particle style', () => {
     page.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
 
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
 
     const wrap = page.locator('#particle-style-wrap');
     const sel  = page.locator('#particle-style-sel');
@@ -70,7 +70,7 @@ test.describe('Particle style', () => {
 
   test('a preset carries the style, and RESET ALL clears it', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
 
     const sel = page.locator('#particle-style-sel');
     await page.locator('#mode-points').click();

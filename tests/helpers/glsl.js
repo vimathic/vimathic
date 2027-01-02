@@ -853,8 +853,13 @@ export function displacementKind(tree, symbols, interpName, allowBand = true, al
     n.k === 'call' && n.n === 'computeMode' && n.args.length >= 2 &&
     n.args[0].k === 'id' && n.args[0].v === uniform &&
     isKnobbedPosXZ(n.args[1]);
+  // The second mode may be worked out only while there is a blend to put it in:
+  // `uModeBlend > 0 ? next : current`. With the blend at 0 the mix returns its
+  // first operand whatever the second is, and the else has to be that operand.
+  const isNext = n => isMode(n, 'uModeNext') ||
+    (n.k === 'tern' && /^\(uModeBlend>0(\.0)?\)$/.test(print(n.c)) && isMode(n.a, 'uModeNext') && isMode(n.b, 'uMode'));
   if (tree.k === 'call' && tree.n === 'mix' && tree.args.length === 3 &&
-      isMode(tree.args[0], 'uMode') && isMode(tree.args[1], 'uModeNext') &&
+      isMode(tree.args[0], 'uMode') && isNext(tree.args[1]) &&
       tree.args[2].k === 'id' && tree.args[2].v === 'uModeBlend') {
     return 'the blend of computeMode(uMode, pos.xz, …) and computeMode(uModeNext, pos.xz, …)';
   }

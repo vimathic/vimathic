@@ -39,7 +39,6 @@ import {
 const LS_LAST_TAB = 'vimathic_about_last_tab';
 
 let _wired = false;
-let _activeSlug = null;
 
 export function bindAboutModal() {
   if (_wired) return;
@@ -307,7 +306,6 @@ function showDoc(slug, tabsEl, contentEl) {
   const doc = DOCS.find(d => d.slug === slug);
   if (!doc) return;
 
-  _activeSlug = slug;
   safeLocalStorage.set(LS_LAST_TAB, slug);
 
   // Highlight active tab — works for both standalone tabs and group items.

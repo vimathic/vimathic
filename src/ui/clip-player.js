@@ -159,7 +159,12 @@ export class ClipPlayer {
     return Math.round(barMs * (step.bars ?? this.barsCount));
   }
 
-  play(startIdx = 0) {
+  /**
+   * @param {number} [startIdx]
+   * @param {number} [at] when the first step's bars begin, if not now: a film starts
+   *   its morph early, so that it opens on a finished look
+   */
+  play(startIdx = 0, at = performance.now()) {
     if (!this._steps.length) return;
     // stop() also clears camOverride: a new clip always starts on the player's
     // own camera logic, whatever the last one ended on — the user re-arms the
@@ -168,7 +173,7 @@ export class ClipPlayer {
     this.playing = true;
     this._idx    = startIdx % this._steps.length;
     this.cb.onPlay();
-    this._runStep();
+    this._runStep(at);
   }
 
   stop() {
@@ -192,7 +197,8 @@ export class ClipPlayer {
     this._runStep();
   }
 
-  _runStep() {
+  /** @param {number} [at] when this step was due, which may be a little ago */
+  _runStep(at = performance.now()) {
     if (!this.playing || !this._steps.length) return;
     const step   = this._steps[this._idx];
     const entry  = this._ui._loadPresetList().find(p => p.name === step.name);
@@ -231,9 +237,11 @@ export class ClipPlayer {
       this._ui._showToast?.(`⚠ Clip step "${step.name}" ${why}`, true);
     }
 
-    const morphMs     = this._morphMs();
+    const morphMs     = this._addedMs();
     this._stepHoldMs  = holdMs;
-    this._stepStartMs = performance.now() + morphMs;
+    const now = performance.now();
+    // Later than this is a sleeping computer, not a slow timer: start afresh.
+    this._stepStartMs = (this.barsMode && now - at < 1500 ? at : now) + morphMs;
 
     this.cb.onStep(this._idx, step, holdMs);
 
@@ -248,9 +256,21 @@ export class ClipPlayer {
       clearInterval(this._tickTimer);
       if (!this.playing) return;
       this._idx = (this._idx + 1) % this._steps.length;
-      this._runStep();
-    }, holdMs + morphMs);
+      this._runStep(this._stepStartMs + holdMs);
+    }, this.barsMode ? Math.max(0, this._stepStartMs + holdMs - performance.now()) : holdMs + morphMs);
   }
+
+  /**
+   * What a step takes on top of its hold. In seconds, the morph: the hold is how
+   * long the finished look is seen. In bars, nothing: eight bars are eight bars,
+   * and 0.8 s more at every step walked the changes off the music. There the
+   * morph is the beginning of the step, and a late timer is made up for by the
+   * next one.
+   */
+  _addedMs() { return this.barsMode ? 0 : this._morphMs(); }
+
+  /** All the steps once, as long as they will really take. */
+  lengthMs() { return this._steps.reduce((t, s) => t + this._resolveHoldMs(s) + this._addedMs(), 0); }
 
   /**
    * What a step costs beyond its hold: the morph the next preset animates
@@ -313,7 +333,7 @@ export class ClipPlayer {
       // alone made every step look 1.6 s cheaper than the scheduler charges
       // for it, so a tab hidden for a couple of minutes came back several steps
       // behind the music — and the longer it was hidden, the further behind.
-      const step = h + this._morphMs();
+      const step = h + this._addedMs();
       if (overshoot < step) break;
       overshoot -= step;
       idx = (idx + 1) % this._steps.length;

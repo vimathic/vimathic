@@ -152,6 +152,9 @@ attribute float aBand;
 // In [-1, 1]; 0 means this body has no curvature texture to spend, which is the
 // honest answer for a plane and for every flat-shaded polyhedron.
 attribute float aBodyK;
+// (current, next) band coordinate of a GPU mode, plus one; 0 when there is no
+// map. Built by src/gpu-band-map.js with the same law the CPU formulas use.
+attribute vec2 aBandG;
 // 1 while the points proxy is the thing being drawn, 0 otherwise — set beside
 // uPointSize in setVizModeGPU, for the same reason and with the same lifetime.
 // It cannot be inferred inside the shader: uPtStyle is 0 both outside PTS and
@@ -566,9 +569,15 @@ float bandCoordOfMode(int mode, vec2 xz, float a, float wi){
  * name so a change to one names the other.
  */
 float bandTermOfMode(vec2 xz, float a, float wi, float T, float bodyK, out float uOut){
-  float u = bandCoordOfMode(uMode, xz, a, wi);
-  if (uModeBlend > 0.) u = mix(u, bandCoordOfMode(uModeNext, xz, a, wi), uModeBlend);
-  u = clamp(u + (4.0 / 23.0) * bodyK, 0., 1.);
+  float u;
+  if (aBandG.x > 0.) {
+    // The body's shift is already in it: buildBandMap applies it.
+    u = mix(aBandG.x, aBandG.y, uModeBlend) - 1.;
+  } else {
+    u = bandCoordOfMode(uMode, xz, a, wi);
+    if (uModeBlend > 0.) u = mix(u, bandCoordOfMode(uModeNext, xz, a, wi), uModeBlend);
+    u = clamp(u + (4.0 / 23.0) * bodyK, 0., 1.);
+  }
   // Handed back rather than recomputed by the caller: the coordinate costs
   // eight ladder evaluations, and the colour tint needs exactly the one the
   // displacement used. Two evaluations would be two layouts on one body.
@@ -613,7 +622,9 @@ void main(){
     // the same way. Additive, so 0 is rest.
     float kT  = T + uK2 * 6.2831853;
     float y    = computeMode(uMode,    kxz, b, t, m, bt, a, wi, kT);
-    float yNxt = computeMode(uModeNext, kxz, b, t, m, bt, a, wi, kT);
+    // Only while one mode is turning into another. Between changes the two are the
+    // same mode, and the whole ladder was climbed twice per vertex for one height.
+    float yNxt = uModeBlend > 0. ? computeMode(uModeNext, kxz, b, t, m, bt, a, wi, kT) : y;
     // FIX(r10 §1.5): ADD the field to the shape's own y, do not replace it.
     // Assignment made pos.y a pure function of pos.xz, so every vertex sharing
     // an (x,z) column landed on one point and the shape stopped existing.
@@ -1073,6 +1084,9 @@ vec3 getColor(int cm, float t){
 }
 `;
 
+/** Every palette and getColor(), for programs outside this file. */
+export const PALETTE_GLSL = _COLOR_FUNS;
+
 // ── Shared surface-material GLSL ───────────────────────────────────────────
 // Extracted so both the main FS and the shader-editor FS template (SE_FS_
 // TEMPLATE) include identical material code without copy-paste drift.
@@ -1413,6 +1427,9 @@ vec3 studioEnv(vec3 dir){
   return base;
 }`;
 
+/** The studio the materials reflect, for programs outside this file. */
+export const STUDIO_GLSL = _STUDIO_ENV;
+
 // FIX(r6): the last line of defence before the composer. Nothing non-finite may
 // leave a fragment shader in this app, because UnrealBloomPass will carry it
 // down five half-float mips and hand back a screen-scale black rectangle — one
@@ -1694,7 +1711,7 @@ void main(){
   // Aurora's swing of t (a wire style; inert unless it is live) — see _WIRE_T.
   ${_WIRE_T}
   vec3 c    = getColor(uCM,    t);
-  vec3 cNxt = getColor(uCMNext, t);
+  vec3 cNxt = uCMBlend > 0. ? getColor(uCMNext, t) : c;   // likewise, per pixel
   // uCMBlend 0→1 crossfades between the two color schemes
   vec3 color = mix(c, cNxt, uCMBlend);
 
@@ -2568,9 +2585,88 @@ function disposeGroup(group) {
   group.traverse(child => {
     if (!(child instanceof THREE.Mesh)) return;
     child.geometry?.dispose?.();
-    (Array.isArray(child.material) ? child.material : [child.material])
-      .forEach(m => m?.dispose?.());
+    for (const m of (Array.isArray(child.material) ? child.material : [child.material])) {
+      // A glTF's pictures: decoded, unused here, and each several megabytes.
+      for (const v of Object.values(m ?? {})) if (v?.isTexture) { v.source?.data?.close?.(); v.dispose(); }
+      m?.dispose?.();
+    }
   });
+}
+
+/**
+ * One vertex for every set of equal ones, in place: same position, same normal,
+ * to the bit. An OBJ arrives with three vertices per triangle, about six for each
+ * point of a smooth surface, and each would be a formula's work on every frame.
+ * @returns {number} how many are left, at the front of both arrays
+ */
+function weldEqual(pos, nrm, idx) {
+  const n = pos.length / 3, P = new Int32Array(pos.buffer), N = new Int32Array(nrm.buffer);
+  let size = 1024; while (size < n * 2) size *= 2;
+  const table = new Int32Array(size).fill(-1), to = new Uint32Array(n);
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    const a = i * 3;
+    let h = 0;
+    for (let k = 0; k < 3; k++) { h = Math.imul(h ^ P[a + k], 0x9E3779B1); h ^= h >>> 15; h = Math.imul(h ^ N[a + k], 0x85EBCA6B); h ^= h >>> 13; }
+    for (h &= size - 1; ; h = (h + 1) & (size - 1)) {
+      const j = table[h];
+      if (j < 0) {
+        table[h] = to[i] = m;
+        pos.copyWithin(m * 3, a, a + 3); nrm.copyWithin(m * 3, a, a + 3); m++;
+        break;
+      }
+      const b = j * 3;
+      if (P[a] === P[b] && P[a + 1] === P[b + 1] && P[a + 2] === P[b + 2]
+        && N[a] === N[b] && N[a + 1] === N[b + 1] && N[a + 2] === N[b + 2]) { to[i] = j; break; }
+    }
+  }
+  for (let i = 0; i < idx.length; i++) idx[i] = to[idx[i]];
+  return m;
+}
+
+/**
+ * The model with every vertex where it stands on the stage: one geometry, whatever
+ * number of parts the file had, and no transforms left. One, so that it can be
+ * drawn as a built-in body is, in WIRE and PTS with all their styles.
+ *
+ * The vertex program computes a formula at the vertex's own (x, z) and adds the
+ * height to its own y. Those are the FILE's coordinates, and what put them on the
+ * stage was the matrix applied afterwards: so a model drawn in centimetres wore a
+ * hundred waves where the same one in metres wore one, a hundredth as high; a
+ * model in small units tore the screen apart; and one exported Z-up, turned by
+ * its node, was pushed sideways. Found by loading one slab in three units.
+ *
+ * @returns {?THREE.Group} null when there is no surface in it
+ */
+export function bakeModel(group) {
+  const parts = [], v = new THREE.Vector3(), turn = new THREE.Matrix3();
+  let verts = 0, corners = 0;
+  group.updateMatrixWorld(true);
+  group.traverse(child => {
+    const src = child instanceof THREE.Mesh ? child.geometry?.attributes?.position : null;
+    if (!src?.count) return;
+    if (child.geometry.attributes.normal?.count !== src.count) child.geometry.computeVertexNormals();
+    parts.push({ child, from: verts });
+    verts += src.count;
+    corners += child.geometry.index ? child.geometry.index.count : src.count;
+  });
+  if (!parts.length) return null;
+  const pos = new Float32Array(verts * 3), nrm = new Float32Array(verts * 3), idx = new Uint32Array(corners);
+  let k = 0;
+  for (const { child, from } of parts) {
+    const { position, normal } = child.geometry.attributes, index = child.geometry.index, n = position.count;
+    turn.getNormalMatrix(child.matrixWorld);
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(position, i).applyMatrix4(child.matrixWorld).toArray(pos, (from + i) * 3);
+      v.fromBufferAttribute(normal, i).applyNormalMatrix(turn).toArray(nrm, (from + i) * 3);
+    }
+    for (let i = 0, m = index ? index.count : n; i < m; i++) idx[k++] = from + (index ? index.getX(i) : i);
+  }
+  const n = weldEqual(pos, nrm, idx), geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos.slice(0, n * 3), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nrm.slice(0, n * 3), 3));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  return new THREE.Group().add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial()));
 }
 
 export class ModelLoader {
@@ -2620,6 +2716,10 @@ export class ModelLoader {
 
       onLoading(true, 0.95, 'APPLYING SHADER…');
       this._centerAndScale(group);
+      const baked = bakeModel(group);
+      disposeGroup(group);
+      if (!baked) throw new Error('No surfaces in this file');
+      group = baked;
       const { vs, fs } = getCustomShaders();
       // _applyShader RETURNS the meshes now instead of pushing into shared
       // state. Pushing is what turned the stranded group into a disposal bug:
@@ -2634,7 +2734,7 @@ export class ModelLoader {
       // in to hide gpuMesh. Hiding it here was undone by the next viz-mode
       // change, and left the particle mask up over the model's triangles.
       r.setExternalModel(this._meshes);
-      document.getElementById('model-info').textContent = `✔ ${file.name} — ${this._meshes.length} mesh(es)`;
+      document.getElementById('model-info').textContent = `✔ ${file.name} — ${this._meshes[0].geometry.attributes.position.count} vertices`;
       document.getElementById('btn-clear-model').style.display = '';
       onLoading(true, 1, 'DONE');
     } catch (e) {
@@ -2704,7 +2804,8 @@ export class ModelLoader {
     this._render.scene.remove(model);
     meshes.forEach(m => {
       m.geometry.dispose();
-      (Array.isArray(m.material) ? m.material : [m.material]).forEach(mt => mt.dispose());
+      // On stage it wears the engine's own material (setExternalModel), which stays.
+      (Array.isArray(m.material) ? m.material : [m.material]).forEach(mt => { if (mt !== this._render.gpuMat) mt.dispose(); });
     });
     this._render.setExternalModel(null);
   }
@@ -2712,7 +2813,7 @@ export class ModelLoader {
   _centerAndScale(group) {
     const box = new THREE.Box3().setFromObject(group);
     const size = new THREE.Vector3(); box.getSize(size);
-    const scale = 6 / Math.max(size.x, size.y, size.z);
+    const scale = 6 / (Math.max(size.x, size.y, size.z) || 6);   // a file with nothing in it
     group.scale.setScalar(scale);
     const center = new THREE.Vector3(); box.getCenter(center);
     group.position.sub(center.multiplyScalar(scale));

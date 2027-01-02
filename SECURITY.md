@@ -75,7 +75,7 @@ considered acceptable trade-offs for a local-only VJ tool:
 
 ## Out of scope
 
-- Vulnerabilities in third-party dependencies (Three.js, gif.js, micromark,
+- Vulnerabilities in third-party dependencies (Three.js, gif.js, mp4-muxer, webm-muxer, micromark,
   micromark-extension-gfm-table, Vite) — please
   report those upstream to the respective maintainers.
 - Issues that require physical access to the user's machine.
@@ -97,8 +97,8 @@ reporter asks to remain anonymous).
 ## Dependency security
 
 <!-- Count and names track `dependencies` in package.json. -->
-VIMATHIC has four runtime dependencies (Three.js, gif.js, micromark, and
-micromark-extension-gfm-table, plus their transitive dependencies bundled by
+VIMATHIC has six runtime dependencies (Three.js, gif.js, mp4-muxer,
+webm-muxer, micromark, and micromark-extension-gfm-table, plus their transitive dependencies bundled by
 Vite) plus build-time dependencies
 (Vite, vite-plugin-singlefile, Playwright for testing). We do not run
 automated dependency scanning, but all dependencies are pinned to specific

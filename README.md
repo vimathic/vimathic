@@ -41,12 +41,10 @@ Drop in a track — 192 mathematical formulas come to life on screen, driven by 
 ```
 dist/index.html   ← open in any modern browser, no server needed
 ```
-Two things a browser will not give a page opened straight off disk, both of
-which degrade rather than break, and both of which the app now says once on
-screen: the math worker cannot be constructed from a `file://` origin, so
-deforms run on the main thread, and the bundled intro track cannot be fetched,
-so the playlist starts empty. Serving the folder over http — `npx serve dist`,
-or any static server — gets both back.
+One thing a browser will not give a page opened straight off disk: the bundled
+intro track cannot be fetched, so the playlist starts empty. Everything else runs
+at full speed — `index.html` carries its own copy of the math worker. Serving the
+folder over http — `npx serve dist`, or any static server — gets the track back.
 
 **Option C — dev mode:**
 ```bash
@@ -170,6 +168,12 @@ PTS mode and the *Trails* wire style in WIRE mode. The vignette runs for
 everyone; the rest
 are engine capability with no control wired to them yet.
 
+### Cymatics
+One switch turns the formulas off and lets the sound draw its own figure
+([documents/cymatics.md](documents/cymatics.md)):
+- **Portrait** — the sound wave traced in space by delay embedding
+- **Chladni plate** — a simulated sheet of aluminium shaken by the notes of the track, with sand that finds the figure by itself; touch it and it answers
+
 ### Audio Engine
 - **Spectrum Rings** — the 24 Bark bands of the spectrum laid across the body itself: each band moves its own region, placed by the formula's own texture, stereo-aware (L/R) — on by default
 - File playback (MP3, WAV, FLAC, OGG) with drag & drop
@@ -191,6 +195,7 @@ are engine capability with no control wired to them yet.
 - **NDI / Spout stubs** — architecture ready for Electron-based bridge to professional VJ software
 
 ### Recording & Export
+- **Film** — the clip or the current look rendered frame by frame to MP4 or WebM, smooth on any computer, with the track if asked
 - **GIF Recorder** — beat-synchronized animated GIF (perfect loop mode)
 - **WebM Recorder** — high-quality VP9/VP8 capture via MediaRecorder
 - Configurable resolution, FPS, quality, and duration (seconds or beats)
@@ -199,8 +204,7 @@ are engine capability with no control wired to them yet.
 ### Single-File Deploy
 The entire application builds to one `dist/index.html` (plus a companion Web Worker, the second-screen popup, and an SEO docs site) — no server, no CDN, no external requests.
 Share it as a file attachment. Open from USB. Works offline. Opened straight off
-disk it runs without the math worker and without the intro track — see Option B
-above — so a static server is worth it for a performance.
+disk only the intro track is missing — see Option B above.
 
 ---
 
@@ -218,11 +222,24 @@ src/
   math-collections.js  — 192 CPU formula implementations + 6 volume vector fields
   math-visualizer.js   — CPU math engine (worker/sync hybrid)
   math-worker.js       — Web Worker for off-main-thread evaluation
+  chladni.js           — physics of the Chladni plate: modes, forced answer, sand, notes
+  plate-mind.js        — runs that physics in a worker of its own
+  plate-view.js        — the plate and its sand on screen
+  sound-shape.js       — Cymatics mode: the portrait, the taps, both views
+  sound-settings.js    — what Cymatics can be set to, and its ready looks
+  film.js              — films made frame by frame; film-clock.js, film-audio.js and
+                         film-format.js give it time, sound and a container
+  body.js              — which body is on the stage: the shape or an imported model
+  gpu-band-map.js      — the band map of the numbered GPU shaders
+  glsl-tidy.js         — GLSL cleaned up before the driver sees it
+  download.js          — one way to hand a file to the user
   band-map.js          — which of the 24 Bark bands each point of the body listens to
   formula-picker.js    — the randomiser's pool: both formula families, GPU and CPU
   viz-mode.js          — render-mode whitelist (surface / wireframe / points)
   camera.js            — Camera physics, programmer, keyframes
   audio.js             — Web Audio API, FFT, beat detection, live capture
+  tempo.js             — Tempo of the music, by autocorrelation of its onsets
+  keep-awake.js        — The screen stays on while there is something to watch
   dom.js               — Centralised DOM lookups (single source of truth)
   params.js            — Declarative parameter registry (slider + MIDI + presets)
   utils.js             — MIDI controller, ShuffleBag
@@ -233,18 +250,26 @@ src/
     controls.js        — Panel sliders, hotkeys, fullscreen, model loader
     modals.js          — Shader / camera / output / audio-source / MIDI modals
     presets.js         — Capture/apply state, import/export JSON, migration registry
+    sound-shape-ui.js  — the Cymatics switch and its controls
+    plate-hand.js      — fingers and the mouse on the plate
+    film-modal.js      — the FILM dialog
+    overlay-focus.js   — keyboard focus inside dialogs
+    startup-state.js   — the look the app opens with
+    panel-skin.js      — Panel skins: Original, Golden, Glass
     clip-player.js     — Sequence automation with backgrounded-tab catch-up
     auto-cycle.js      — Timed palette/material cycling: bars of BPM when playing, wall time when idle
     about-modal.js     — Documentation viewer with browser-style tabs
 
 plugins/
   vimathic-docs.js     — Vite plugin: documents/*.md → app modal + static SEO site
+  vimathic-inline-worker.js — the worker and the second screen carried inside index.html
+  vimathic-licenses.js — third-party notices in the build
   vimathic-build-info.js — Vite plugin: version + build hash as a virtual module
 
 documents/             — Markdown documentation (loaded into About modal + indexed by Google)
   index.md  quick-start.md  hotkeys.md  midi.md  camera-programmer.md
   shader-editor.md  recording.md  presets.md  output.md  troubleshooting.md
-  support.md  safety.md  science.md  license.md
+  support.md  safety.md  science.md  license.md  cymatics.md
 ```
 
 **Stack:** Three.js (WebGL) · Web Audio API · Web MIDI API · Vite + vite-plugin-singlefile · micromark (build-time)
@@ -308,7 +333,7 @@ The license covers the code; it grants no rights to the VIMATHIC name or logo.
 **Contributions:** by opening a pull request, you license your contribution under the
 MIT License, the same as the rest of the project. See [CONTRIBUTING.md](./CONTRIBUTING.md).
 
-Uses Three.js, gif.js, micromark, micromark-extension-gfm-table, Vite, and vite-plugin-singlefile — all MIT.
+Uses Three.js, gif.js, mp4-muxer and webm-muxer, micromark, micromark-extension-gfm-table, Vite, and vite-plugin-singlefile — all MIT.
 See [NOTICE.md](./NOTICE.md) for full third-party attributions.
 
 ### Bundled audio

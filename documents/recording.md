@@ -51,7 +51,7 @@ A GIF that loops cleanly is much more satisfying than one that snaps. Beat-sync 
 3. Press **⏺ START RECORDING** — capture starts on the next downbeat
 4. Capture auto-stops after the requested beat count
 
-Works best with steady-tempo music. If beat detection drifts mid-capture, the loop boundary may be off by a frame or two.
+Works best with steady-tempo music, started at least five seconds after the track: by then the tempo is known, and N beats are measured by it. Before that, or where no tempo is heard, the recorder counts bass hits instead.
 
 ### Typical GIF settings
 
@@ -93,9 +93,9 @@ If you need a longer take, record back-to-back 60-second files and concatenate t
 | Chrome / Edge | ✓ | ✓ |
 | Firefox 113+ | ✓ | ✓ |
 | Firefox older | ✗ | ✓ |
-| Safari | ✗ | partial |
+| Safari | ✗ | partial — records MP4 instead |
 
-Safari users: WebM is unreliable. Stick to GIF, or use OBS with the Virtual Camera output instead.
+Where the browser records no WebM, as in most versions of Safari, the same button writes an MP4.
 
 ## Watermark
 
@@ -123,13 +123,35 @@ Both recorders draw a "VIMATHIC" text watermark in the bottom-right corner of th
 
 ## What's NOT recorded
 
-The audio is **not embedded** in the recording. GIFs can't have audio at all; WebM technically can, but adding it would imply licensing claims about the source. Combine your VIMATHIC capture with audio in any video editor (DaVinci Resolve, free; Premiere; Final Cut; even `ffmpeg`).
+The two recorders do **not embed the audio**. GIFs can't have any, and the WebM recorder films the screen only. For a video with its music in it, use **🎬 FILM** below, or join the two in a video editor (DaVinci Resolve, free; Premiere; Final Cut; even `ffmpeg`).
 
 The recorder captures the **canvas only** — not the panel UI, not the modals, not the FPS overlay. Hide what you don't want by clicking the **FULLSCREEN** button before starting recording.
 
 ## Stopping early
 
 The **⏹ STOP** button cancels a recording mid-flight. For GIF, this aborts the worker and discards partial frames — no file is saved. For WebM, the partial recording downloads with whatever frames were captured up to that point.
+
+## 🎬 FILM — a video with its music
+
+**🎬 FILM** sits under **ADVANCED → CLIP PLAYER**. It makes a video of your clip steps, or of the look on screen, and can put the track into the file.
+
+The recorders above film the screen live, so a frame your computer could not draw in time is missing. FILM works the other way round: time waits for the picture. Each frame is drawn, however long it takes, and only then do the track and the clip player move on. The film is smooth on any computer; a slow one just needs longer.
+
+1. Save two or more presets, with formulas or with [Cymatics](./cymatics.md), and set the hold time in the Clip Player.
+2. Load your track and press **🎬 FILM**.
+3. Choose the picture size, where in the track to start, and the length. *All steps once* ends after the last step.
+4. Tick **Add the music** if you want the track in the file, and press **MAKE THE FILM**.
+
+Keep the tab open until it is done. **CANCEL** stops without a file. Afterwards your look, your sound and your window are as they were.
+
+| | |
+|---|---|
+| File | MP4 (H.264) where the browser can write it, WebM (VP9) otherwise. With music, MP4 also needs AAC; without AAC the film is a WebM with Opus sound |
+| Browsers | Needs WebCodecs. Chrome and Edge are the ones to use |
+| Sound | The track as you loaded it, with a one-second fade at the end |
+| Microphone and tab audio | Cannot be filmed: a film needs a track it can go through at its own pace |
+
+**The music and your rights.** With the music in it, the film is also a copy of the track. Share it only if you have the right to. That includes the bundled intro track, *Stilicium*: it is not covered by VIMATHIC's MIT license, and sharing it outside VIMATHIC needs its author's written permission.
 
 ## Performance impact
 

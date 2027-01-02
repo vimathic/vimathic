@@ -15,7 +15,7 @@ test('a first visit opens in the startup state', async ({ page }) => {
   page.on('console', m => { if (m.type() === 'error') errors.push(`console.error: ${m.text()}`); });
 
   await page.goto('/');
-  await expect(page.locator('canvas')).toBeVisible();
+  await expect(page.locator('body > canvas')).toBeVisible();
   // The first launch also opens the About tour; close it.
   await expect(page.locator('#about-overlay')).toHaveClass(/open/, { timeout: process.env.CI ? 25_000 : 5_000 });
   await page.locator('#about-close').click();
@@ -38,7 +38,7 @@ test('control — a browser that has been here before, with no saved session, ge
     try { localStorage.setItem('vimathic_about_seen', '1'); } catch (_) {}
   });
   await page.goto('/');
-  await expect(page.locator('canvas')).toBeVisible();
+  await expect(page.locator('body > canvas')).toBeVisible();
   await page.waitForTimeout(1_500);
   await expect(page.locator('#mode-wireframe')).toHaveClass(/active/);
   await expect(page.locator('#night-btn')).not.toHaveClass(/active/);

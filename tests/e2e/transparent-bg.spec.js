@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
 
 /** Max alpha over the four 24×24 corners and over a 240×240 centre box. */
 const readAlpha = page => page.evaluate(() => new Promise(res => requestAnimationFrame(() => requestAnimationFrame(() => {
-  const src = document.querySelector('canvas');
+  const src = document.querySelector('body > canvas');
   const c = document.createElement('canvas');
   c.width = src.width; c.height = src.height;
   const g = c.getContext('2d');
@@ -41,7 +41,7 @@ const readAlpha = page => page.evaluate(() => new Promise(res => requestAnimatio
 test.describe('TRANSPARENT BG', () => {
   test('stays transparent at the shipped Bloom, and the body stays drawn', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('body > canvas')).toBeVisible();
     // The setting this is about: Bloom as shipped, well above the ~0.3 where
     // the old blend had already made the frame opaque.
     await expect(page.locator('#bloom')).toHaveValue('0.55');

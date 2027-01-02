@@ -74,6 +74,7 @@
 // the thumb keeps representing the true value and the slider stays usable
 // as a fine-tuner from wherever it is.
 
+import { SOUND_DEFAULTS, SOUND_RANGES } from './sound-settings.js';
 import { DOM } from './dom.js';
 
 // Total number of color schemes defined in shaders.js (_COLOR_FUNS + getColor()).
@@ -475,6 +476,23 @@ export const PARAMS = {
         min: 0, max: 1, default: 0, format: v => v.toFixed(2), dragBounded: true,
         get: ctx => ctx.render.U.uK3.value,
         set: (ctx, v) => { ctx.render.U.uK3.value = v; }, midi: true },
+
+  // CYMATICS (src/sound-shape.js). Registered for MIDI and the drag keys; the
+  // settings object is the one owner of the value, and the panel paints from it,
+  // so there is no slider to name here. They travel in presets as `soundShape`.
+  ...Object.fromEntries([
+    ['sndDelay', 'delay', 'Delay'], ['sndTrail', 'trail', 'Trail'], ['sndSize', 'size', 'Size'],
+    ['sndWidth', 'width', 'Thickness'], ['sndSpin', 'spin', 'Spin'], ['sndLight', 'light', 'Light'],
+    ['sndLow', 'lowLevel', 'Bass Level'], ['sndMid', 'midLevel', 'Mids Level'], ['sndHigh', 'highLevel', 'Highs Level'],
+    ['sndPlate', 'plate', 'Plate Size'], ['sndShake', 'shake', 'Shake'], ['sndWave', 'wave', 'Slow Wave'],
+    ['sndShakerX', 'driveX', 'Shaker Across'], ['sndShakerY', 'driveY', 'Shaker Along'],
+  ].map(([id, key, label]) => [id, {
+    label: `Cymatics ${label}`,
+    min: SOUND_RANGES[key][0], max: SOUND_RANGES[key][1], default: SOUND_DEFAULTS[key],
+    format: v => v.toFixed(2), dragBounded: true,
+    get: ctx => ctx.render.soundShape?.settings[key] ?? SOUND_DEFAULTS[key],
+    set: (ctx, v) => { ctx.render.soundShape?.set({ [key]: v }); }, midi: true,
+  }])),
 };
 
 // ── DOM-write coalescing ───────────────────────────────────────────────────
@@ -623,15 +641,6 @@ export function resetParamsToDefault(ctx) {
     }
     applyParam(ctx, id, p.default);
   }
-}
-
-/** Snapshot of all current values, keyed by param id. Used by preset capture. */
-export function captureParams(ctx) {
-  const out = {};
-  for (const [id, p] of Object.entries(PARAMS)) {
-    out[id] = p.get(ctx);
-  }
-  return out;
 }
 
 // ── MIDI dropdown options ──────────────────────────────────────────────────

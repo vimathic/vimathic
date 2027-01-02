@@ -42,6 +42,9 @@ respective license:
   <https://github.com/mrdoob/three.js/blob/dev/LICENSE>
 - gif.js — MIT License, © Johan Nordberg
   <https://github.com/jnordberg/gif.js/blob/master/LICENSE>
+- mp4-muxer and webm-muxer — MIT License, © Vanilagy
+  <https://github.com/Vanilagy/mp4-muxer/blob/main/LICENSE>
+  <https://github.com/Vanilagy/webm-muxer/blob/main/LICENSE>
 - micromark — MIT License, © Titus Wormer
   <https://github.com/micromark/micromark/blob/main/license>
 - micromark-extension-gfm-table — MIT License, © Titus Wormer

@@ -69,7 +69,7 @@ Two timing modes:
 - **SEC** — each preset holds for N seconds (default 5)
 - **BARS** — each preset holds for N musical bars based on detected BPM
 
-In bars mode, the player uses VIMATHIC's BPM detector. A 4-bar hold at 120 BPM = 8 seconds; at 90 BPM = 10.7 seconds. This stays musical even when the tempo changes.
+In bars mode, the player uses VIMATHIC's BPM detector. A 4-bar hold at 120 BPM = 8 seconds; at 90 BPM = 10.7 seconds. This stays musical even when the tempo changes. The morph to the next preset is the beginning of its bars, not an addition to them. The tempo is known about five seconds after the music starts.
 
 ### Sync with music
 

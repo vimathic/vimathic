@@ -5,6 +5,7 @@
  * https://github.com/vimathic/vimathic
  */
 
+import { TempoTracker } from './tempo.js';
 import { fmt } from './utils.js';
 
 /**
@@ -394,7 +395,7 @@ export class AudioEngine {
 
     // Beat detector
     this.lastBeatTime    = 0;
-    this.BEAT_COOLDOWN   = 190;   // ms — refractory period; sets BPM ceiling
+    this.BEAT_COOLDOWN   = 190;   // ms — refractory period
     // FIX(r11): kept as the near-silence floor and nothing else. It used to be
     // the whole detector — an absolute level a mixed track never drops below —
     // and the relative test in _detectBeat replaced that job.
@@ -414,10 +415,9 @@ export class AudioEngine {
     this.snareEnergy = 0; this.lastSnareTime = 0;
     this.hihatEnergy = 0; this.lastHihatTime = 0;
 
-    // BPM estimator — sliding average of last 8 inter-beat intervals.
-    // Read by CameraSystem for music-synced clip timing.
-    this.bpmHistory   = [];
-    this.lastBeatMs   = 0;
+    // Beats a minute. Read by the Camera Programmer, the clip player's bars, the
+    // AUTO buttons and the beat-synced GIF. 120 until tempo.js has an answer.
+    this.tempo        = new TempoTracker();
     this.estimatedBpm = 120;
 
     // Crossfade state
@@ -547,7 +547,8 @@ export class AudioEngine {
       }
       // Chromium auto-suspends contexts created before the first user
       // gesture. Resuming here is the canonical fix.
-      if (this.audioCtx.state === 'suspended') await this.audioCtx.resume();
+      // 'interrupted' too: where an iPhone leaves it after a call or an alarm.
+      if (this.audioCtx.state !== 'running' && this.audioCtx.state !== 'closed') await this.audioCtx.resume();
     } catch (e) {
       console.warn('AudioContext failed:', e);
       this.audioCtx = null; this.analyser = null;
@@ -676,8 +677,14 @@ export class AudioEngine {
       // FIX(#7, r2): the picker's Cancel rejects with NotAllowedError, so the
       // request comes first and every teardown below waits for a usable stream.
       // Cancelling leaves the playing track and its seek position untouched.
+      //
+      // A picture has to be asked for to get the sound. The specification rejects
+      // `video: false` outright, so TAB AUDIO and SYSTEM AUDIO answered with an
+      // error before the picker ever opened. The video track is stopped at once:
+      // the audio track lives on without it.
       const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: false,
+        video: true,
+        systemAudio: 'include',
         audio: {
           echoCancellation: false,
           noiseSuppression: false,
@@ -691,6 +698,8 @@ export class AudioEngine {
         stream.getTracks().forEach(t => t.stop());
         return { ok: false, error: 'No audio track captured. Try sharing a tab with audio enabled.' };
       }
+
+      stream.getVideoTracks?.().forEach(t => t.stop());
 
       // Usable capture from here on. MediaStream tracks are not GC'd while the
       // device is held, so release the previous capture together with the file
@@ -1108,7 +1117,11 @@ export class AudioEngine {
   // Caller paths from user actions (drag-drop, file picker) omit it.
   addFiles(files, { silent = false } = {}) {
     Array.from(files)
-      .filter(f => f.type.startsWith('audio/'))
+      // A browser takes the type from the system's own list, and a file it has no
+      // entry for (flac, opus, m4a, mostly) arrives with an empty one. Those went
+      // missing without a word; the decoder is the judge of them.
+      .filter(f => f.type.startsWith('audio/')
+        || (!f.type && /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|aiff?|weba|webm|mp4)$/i.test(f.name)))
       .forEach(f => {
         // FIX: compare like with like. The stored `name` is the display name,
         // stripped of its extension, and this compared it against the raw
@@ -1291,6 +1304,7 @@ export class AudioEngine {
       // 25x in power and 19 % of the byte range, so a relative test on bytes
       // cannot be both sensitive to a kick and deaf to a loud passage.
       this._detectBeat(this._energyLinear(20, 140));
+      this._trackTempo(this._now());
       this._detectMultiBandBeats();
       this._updateSeek();
       this.cb.onEQ(this.fftData);
@@ -1332,9 +1346,8 @@ export class AudioEngine {
   /**
    * The clock the analysis half runs on. performance.now() is monotonic;
    * Date.now() steps with the system clock, and a step backwards would stall
-   * the refractory period until the wall clock caught up. _trackBpm already
-   * read performance.now(), so before round 11 the detector's refractory and
-   * its BPM estimate were measured on two different clocks.
+   * the refractory period until the wall clock caught up. The tempo is measured
+   * on the same clock.
    */
   _now() { return typeof performance !== 'undefined' ? performance.now() : Date.now(); }
 
@@ -1559,25 +1572,22 @@ export class AudioEngine {
     if (surging && now - this.lastBeatTime > this.BEAT_COOLDOWN) {
       this.lastBeatTime = now;
       this.beatInt = 1.0;
-      this._trackBpm();
       this.cb.onBeat();
       return true;
     }
     return false;
   }
 
-  _trackBpm() {
-    // Sliding average of last 8 intervals — short enough to follow tempo
-    // changes, long enough to ride out missed beats. Intervals > 2s are
-    // dropped (likely a section break, not a real beat).
-    const now = performance.now();
-    const interval = now - this.lastBeatMs;
-    if (this.lastBeatMs > 0 && interval < 2000) {
-      this.bpmHistory.push(60000 / interval);
-      if (this.bpmHistory.length > 8) this.bpmHistory.shift();
-      this.estimatedBpm = this.bpmHistory.reduce((a, b) => a + b, 0) / this.bpmHistory.length;
-    }
-    this.lastBeatMs = now;
+  /**
+   * The tempo, from the whole spectrum of every frame (tempo.js) and not from the
+   * hits _detectBeat fires on: a bass line hits between the beats too. Until
+   * something has been heard to repeat, estimatedBpm keeps the value it had.
+   */
+  _trackTempo(now) {
+    const playing = this._liveSrc ?? this.audioBuffer;
+    if (playing !== this._tempoOf) { this._tempoOf = playing; this.tempo.reset(); }
+    this.tempo.push(this.fftData, now);
+    if (this.tempo.bpm) this.estimatedBpm = this.tempo.bpm;
   }
 
   _detectMultiBandBeats() {

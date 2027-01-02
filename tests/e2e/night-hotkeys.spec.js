@@ -40,12 +40,12 @@ test.beforeEach(async ({ page }) => {
     try { localStorage.removeItem('vimathic_persisted_state'); } catch (_) {}
   });
   await page.goto('/');
-  await expect(page.locator('canvas')).toBeVisible();
+  await expect(page.locator('body > canvas')).toBeVisible();
   // Hotkeys stand down while a text field, select or textarea holds focus.
   // (FIX(review K1): the panel's pickers and sliders no longer count — they
   // keep only the keys they act on. The click just starts every test with the
   // focus on the picture.)
-  await page.locator('canvas').click({ position: { x: 40, y: 40 } });
+  await page.locator('body > canvas').click({ position: { x: 40, y: 40 } });
 });
 
 /** Press a key n times and collect the palette the panel reports after each. */
@@ -128,7 +128,7 @@ test.describe('NIGHT owns the colour keys', () => {
     }, SHIPPED);
     await expect(page.locator('#color-sel')).toHaveValue(String(SHIPPED));
 
-    await page.locator('canvas').click({ position: { x: 40, y: 40 } });
+    await page.locator('body > canvas').click({ position: { x: 40, y: 40 } });
     const seen = await walk(page, 'e', 3);
 
     expect(seen[0]).toBe(NIGHT_FIRST);

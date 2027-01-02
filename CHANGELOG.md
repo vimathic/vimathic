@@ -15,6 +15,13 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Added
 
+- **Cymatics** (hotkey M): the sound draws its own figure, with no formula. Two
+  views: a portrait of the sound wave, and a **Chladni plate**, where sand on a
+  simulated sheet of metal finds the figure by itself and answers to touch. See
+  `documents/cymatics.md`.
+- **🎬 FILM**: a video of the clip or the current look, made frame by frame, with
+  the track if asked. MP4 or WebM. See `documents/recording.md`.
+- **Panel Skin**: Original, Golden or Glass.
 - **🔄 Top Flip** — a Camera Programmer preset: the camera looks straight down
   at the centre and turns slowly about the axis; every 30 seconds it flips to
   straight up from below, and back.
@@ -169,6 +176,10 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Changed
 
+- **Faster.** COLLAPSE, VOLUME and the Chladni plate are computed in workers, also
+  when the page is opened from disk; the numbered shaders do 12 to 28 % less
+  work per vertex. The formulas give the same surfaces; *Winding Number* is
+  corrected at its rim.
 - **Intro track:** *Stilicium* (MP3 320 kbps).
 - **License: MIT** (was BUSL-1.1). The bundled intro track keeps its own
   terms; they and the third-party attributions are in `NOTICE.md`.
@@ -266,6 +277,21 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
 
 ### Fixed
 
+- **One speed on every screen**: camera presets, the planets and the shaders'
+  clock no longer depend on the frame rate.
+- **Tempo** is measured from the whole spectrum, so BARS, AUTO and beat-synced GIFs
+  follow the music. GIFs from a slow device play at the right speed.
+- **Imported models** obey every formula, SURF, WIRE and PTS, whatever units the
+  file is in.
+- **Imported presets**: a camera script's keyframes wait for APPLY, like the
+  script itself.
+- **Phones**: windows fit the screen, preset names can be read, the screen stays
+  on, the state is saved when the tab is closed.
+- **Video memory** is freed when the shape changes in PTS and ROWS.
+- Eight formulas whose solution starts again no longer jump.
+- TAB AUDIO, SYSTEM AUDIO, recording in Safari and SECOND SCREEN from disk.
+- Smaller fixes in the playlist, the camera timeline, TIDY and the docs; Vite
+  updated past its security advisories.
 - Live input — microphone, browser tab, system audio — is no longer played
   back through the speakers.
 - TRANSPARENT BG stays transparent at the default Bloom.
