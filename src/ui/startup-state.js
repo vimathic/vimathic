@@ -8,7 +8,10 @@
 // The state a first launch opens in — no saved session in this browser and
 // the About tour not yet seen (presets.js, bootPersist). Taken from an export
 // made in the app (STATE & PRESETS → EXPORT, vimathic_state_1795433269303.json,
-// 23.11.2026) with two changes:
+// 23.11.2026) with three changes:
+//   - DEFORM is 6 SIDES, where the export had COLLAPSE, and Amplitude is 2 and not
+//     8.23: with the sides pushed outward and not up toward the camera, that much
+//     carried them out of the picture;
 //   - the camera script is the gallery's own 🔄 Top Flip, by reference — the
 //     export carried that preset's text byte for byte, and one copy cannot
 //     drift from the other;
@@ -34,7 +37,7 @@ export function startupState() {
     wireStyle: 'classic',
     gpuSelVal: '37',
     gpuMode: 37,
-    deformMode: 'collapse',
+    deformMode: 'sides',
     volumeKey: null,
     gridVisible: false,
     starsOn: false,
@@ -59,7 +62,7 @@ export function startupState() {
     shader: { hasCustom: false },
     bassSens: 1.2,
     trebleSens: 1,
-    amp: 8.233837008744876,
+    amp: 2,
     waveInt: 1.5768333333333338,
     bloom: 1.002499999999999,
     colorIdx: 45,

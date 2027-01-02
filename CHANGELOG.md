@@ -19,6 +19,10 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
   below and from the four sides, and every side is pushed straight outward.
   Surface shows it from above only, so walls had stripes instead of a relief.
   Works for the formulas and for the numbered GPU shaders.
+- **Deform Mode: Kaleidoscope.** The formula between mirrors, turning slowly
+  behind them: a rosette that runs from the top of the body over its walls. The
+  **Mirrors** slider sets from 2 to 12 of them; it is saved in presets and can be
+  mapped to MIDI.
 - **Cymatics** (hotkey M): the sound draws its own figure, with no formula. Two
   views: a portrait of the sound wave, and a **Chladni plate**, where sand on a
   simulated sheet of metal finds the figure by itself and answers to touch. See
@@ -32,7 +36,7 @@ Changes on `main` since the v1.0.0-beta tag. Not yet released.
   straight up from below, and back.
 - **STARS** — a button in the FPS row that switches the starfield off and on.
   Saved in presets, clip steps and the autosave.
-- **Startup look** — a first visit opens in PTS smoke on a Cube in COLLAPSE,
+- **Startup look** — a first visit opens in PTS smoke on a Cube in 6 SIDES,
   *38. Spectral Centroid*, *Crimson Abyss* under NIGHT, with the 🔄 Top Flip
   camera running.
 - **Wire Style** — a row for WIRE mode with fifteen styles: Classic, Neon,

@@ -257,7 +257,7 @@ describe('each set() reaches every engine field the registry says it owns', () =
                     // than in a uniform — they reach no shader — so the same
                     // round-trip checks that get and set name the same field
                     // and not each other's.
-                    detail: 0.2, phase: 0.8,
+                    detail: 0.2, phase: 0.8, mirrors: 9,
                     // CYMATICS keeps its six in one settings object.
                     sndDelay: 1.5, sndTrail: 0.5, sndSize: 1.25, sndWidth: 2, sndSpin: 0.75, sndLight: 0.5,
                     sndLow: 0.5, sndMid: 1.5, sndHigh: 0.75, sndPlate: 2, sndShake: 0.5, sndWave: 0.25,

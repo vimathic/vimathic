@@ -155,12 +155,15 @@ attribute float aBodyK;
 // (current, next) band coordinate of a GPU mode, plus one; 0 when there is no
 // map. Built by src/gpu-band-map.js with the same law the CPU formulas use.
 attribute vec2 aBandG;
-// DEFORM: 6 SIDES (src/six-sides.js). uSides 1: the numbered modes are read from
-// six directions. aSideN: which way the vertex faces, hard edges rounded; absent,
+// DEFORM: 6 SIDES (src/six-sides.js), uSides 1: the numbered modes are read from
+// six directions. KALEIDOSCOPE (src/kaleidoscope.js), uSides 2: between mirrors;
+// uMirror is the body's middle, half height and scale. aSideN: which way the vertex faces, hard edges rounded; absent,
 // it reads zero and the vertex keeps the one direction it always had.
 uniform int   uSides;
 uniform vec3  uSideThin;
 uniform float uSideCap;
+uniform vec3  uMirror;
+uniform float uMirrors;
 attribute vec3 aSideN;
 // 1 while the points proxy is the thing being drawn, 0 otherwise — set beside
 // uPointSize in setVizModeGPU, for the same reason and with the same lifetime.
@@ -597,22 +600,33 @@ float bandTermOfMode(vec2 xz, float a, float wi, float T, float bodyK, out float
   return bandMotion(bandAtU(u), u, xz, T, length(xz));
 }
 
+// Mirrors mirrorPoint() in src/kaleidoscope.js.
+vec2 mirrorPoint(vec3 p, float turn){
+  float r = length(p.xz), y = p.y - uMirror.x;
+  float a = acos(.985 * cos(uMirrors * (r > 1e-6 ? atan(p.z, p.x) : 0.))) / uMirrors;
+  vec2 q = vec2(0., 1.75) + max(0., r + uMirror.y - sqrt(y * y + .04)) * uMirror.z * vec2(cos(a), sin(a));
+  return vec2(cos(turn) * q.x - sin(turn) * q.y, sin(turn) * q.x + cos(turn) * q.y);
+}
+
 // ── 6 SIDES ──────────────────────────────────────────────────────────────────
 // The mode's height read where each of the sides a vertex faces would read it,
 // and pushed along that side's axis. Mirrors generateSidesField() in
 // src/six-sides.js, where the why is; the numbers must stay the same in both.
 // Most vertices face one side only and pay for one evaluation, as they did.
+// KALEIDOSCOPE reads one place and pushes along the surface: one pass, and no
+// second call of the ladder in the program.
 vec3 sidesField(vec3 p, vec3 dir, float b, float t, float m, float bt, float a, float wi, float T){
   float l = length(dir);
   vec3 n = dir / l, w = max(abs(n) - .3, 0.);
   w *= w;
   w *= min(1., l) / (w.x + w.y + w.z);
+  if (uSides == 2) w = vec3(1., 0., 0.);
   vec3 s = vec3(n.x < 0. && uSideThin.x < .5 ? -1. : 1., n.y < 0. && uSideThin.y < .5 ? -1. : 1., n.z < 0. && uSideThin.z < .5 ? -1. : 1.);
   vec3 push = vec3(0.);
   for (int i = 0; i < 3; i++) {
     float part = i == 0 ? w.x : i == 1 ? w.y : w.z;
     if (part <= 0.) continue;
-    vec2 q = i == 0 ? vec2(p.z * s.x, p.y) : i == 1 ? vec2(p.x, p.z * s.y) : vec2(p.x, p.y * s.z);
+    vec2 q = uSides == 2 ? mirrorPoint(p, .08 * T) : i == 0 ? vec2(p.z * s.x, p.y) : i == 1 ? vec2(p.x, p.z * s.y) : vec2(p.x, p.y * s.z);
     float h = 0.;
     for (int j = 0; j < 2; j++) {
       if (j == 1 && uModeBlend <= 0.) break;
@@ -621,6 +635,7 @@ vec3 sidesField(vec3 p, vec3 dir, float b, float t, float m, float bt, float a, 
     }
     h *= 1.0 + uK1 * 1.5;
     if (h < 0. && uSideCap < 1e6) h = -uSideCap * tanh(-h / uSideCap);
+    if (uSides == 2) return mix(dir, abs(dir), uSideThin) * h;
     push += s * part * h * vec3(i == 0 ? 1. : 0., i == 1 ? 1. : 0., i == 2 ? 1. : 0.);
   }
   return push;
@@ -648,7 +663,7 @@ void main(){
   // is a real answer. Both branches overwrite it when there is one.
   float bandU=-1.;
 
-  if(uSides==1 && uMathMode==0 && dot(aSideN, aSideN) > 0.){
+  if(uSides>0 && uMathMode==0 && dot(aSideN, aSideN) > 0.){
     vec3 n6 = mix(aSideN, abs(aSideN), uSideThin);
     vec3 d6 = sidesField(pos, aSideN, b, t, m, bt, a, wi, T + uK2 * 6.2831853);
     float ring6 = 0.;
@@ -660,7 +675,7 @@ void main(){
     }
     bandHere = ring6;
     // The ramp reads how far the vertex went out, whichever way out is.
-    vH = (dot(d6, vec3(n6.x < 0. ? -1. : 1., n6.y < 0. ? -1. : 1., n6.z < 0. ? -1. : 1.)) + ring6) * uMorphProgress;
+    vH = (dot(d6, uSides == 2 ? n6 / length(n6) : vec3(n6.x < 0. ? -1. : 1., n6.y < 0. ? -1. : 1., n6.z < 0. ? -1. : 1.)) + ring6) * uMorphProgress;
     d6 += n6 * ring6;
     pos = vec3(pos.x + d6.x * uMorphProgress, (pos.y + d6.y) * uMorphProgress, pos.z + d6.z * uMorphProgress);
   } else if(uMathMode==0){

@@ -23,14 +23,15 @@
 //         when no formula is armed — a stray tick during a formula switch
 //         is normal and not an error.
 //
-//         With mode: 'collapse', 'volume' or 'sides' the field is evaluated at the
+//         With mode: 'collapse', 'volume', 'sides' or 'kaleido' the field is evaluated at the
 //         vertices of the last body instead of on a grid: one scalar per vertex from
 //         the active formula, one vector per vertex from VOLUME_FORMULAS[volumeKey],
-//         or one vector per vertex from the active formula (six-sides.js).
+//         or one vector per vertex from the active formula (six-sides.js,
+//         kaleidoscope.js; the second needs the number of `mirrors`).
 //
-//   IN  { type: 'body', base: Float32Array, sides?: { dirs, thin, cap } }
-//         The undisplaced positions those modes evaluate at, and for 'sides' which
-//         way each vertex faces. Sent when the body changes, not every tick. No
+//   IN  { type: 'body', base: Float32Array, sides?: { dirs, thin, cap, frame } }
+//         The undisplaced positions those modes evaluate at, and for the last two
+//         which way each vertex faces. Sent when the body changes, not every tick. No
 //         response.
 //
 //   IN  { type: 'deactivate' }
@@ -54,6 +55,7 @@
 
 import { Plate } from './chladni.js';
 import { generateSidesField } from './six-sides.js';
+import { generateMirrorField } from './kaleidoscope.js';
 import {
   getFormula, catalogueEntry, VOLUME_FORMULAS, collapseChart,
   generateSurfaceFromFormula, generateCollapseScalarField, generateVolumeFromFormula,
@@ -100,9 +102,10 @@ self.onmessage = ({ data }) => {
       case 'tick': {
         const { time, gridSize, extent = 3.5, audioParams, gen, mode = 'surface' } = data;
         const volume = mode === 'volume' ? catalogueEntry(VOLUME_FORMULAS, data.volumeKey) : null;
-        if (mode === 'volume' ? !volume || !body : !formulaFn || (mode === 'collapse' && !body) || (mode === 'sides' && !sides)) return;
+        if (mode === 'volume' ? !volume || !body : !formulaFn || (mode === 'collapse' && !body) || ((mode === 'sides' || mode === 'kaleido') && !sides)) return;
         const hf = volume ? generateVolumeFromFormula(volume.f, audioParams, gridSize, extent, time, body)
           : mode === 'sides' ? generateSidesField(formulaFn, audioParams, body, sides.dirs, sides.thin, sides.cap, time)
+          : mode === 'kaleido' ? generateMirrorField(formulaFn, audioParams, body, sides.dirs, sides.thin, sides.cap, sides.frame, data.mirrors, time)
           : mode === 'collapse' ? generateCollapseScalarField(formulaFn, audioParams, body, time, chart ??= collapseChart(body))
           : generateSurfaceFromFormula(formulaFn, audioParams, gridSize, extent, time);
         // Echo the generation token back unchanged. The main thread uses it

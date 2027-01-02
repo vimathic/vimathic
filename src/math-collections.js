@@ -5761,15 +5761,16 @@ export function applyDisplacementField(geometry, df, basePositions, bandLayer = 
 }
 
 /**
- * Apply the push of 6 SIDES (six-sides.js): base + push, and the field itself to
+ * Apply the push of 6 SIDES or KALEIDOSCOPE: base + push, and the field itself to
  * aField, which the colour ramp reads, as applyHeightField does.
  *
- * @param push     — three numbers per vertex, along the axes
+ * @param push     — three numbers per vertex
  * @param sides    — { dirs, thin }: which way each vertex faces
+ * @param along    — the push goes that way, and not along the axes
  * @param progress — the shape morph. X and Z are scaled here; Y is scaled by the
  *                   vertex program, with the body's own height
  */
-export function applySidesField(geometry, push, basePositions, sides, progress = 1, bandLayer = null, normals = true) {
+export function applySidesField(geometry, push, basePositions, sides, along = false, progress = 1, bandLayer = null, normals = true) {
   const pos = geometry.attributes.position, { dirs, thin } = sides, n = pos.count;
   const own = name => { const a = geometry.attributes[name]; return a?.array?.length === n ? a : null; };
   const field = own('aField'), band = own('aBand'), bandU = own('aBandU');
@@ -5780,7 +5781,8 @@ export function applySidesField(geometry, push, basePositions, sides, progress =
           nz = thin[2] ? Math.abs(dirs[i * 3 + 2]) : dirs[i * 3 + 2];
     const ring = bandRingValue(bandLayer, bx, bz, i);
     pos.setXYZ(i, bx + (px + nx * ring) * progress, by + py + ny * ring, bz + (pz + nz * ring) * progress);
-    if (field) field.array[i] = (nx < 0 ? -px : px) + (ny < 0 ? -py : py) + (nz < 0 ? -pz : pz) + ring;
+    if (field) field.array[i] = ring + (along ? (px * nx + py * ny + pz * nz) / Math.max(1e-3, Math.hypot(nx, ny, nz))
+                                              : (nx < 0 ? -px : px) + (ny < 0 ? -py : py) + (nz < 0 ? -pz : pz));
     if (band) band.array[i] = ring;
     if (bandU) bandU.array[i] = bandCoordValue(bandLayer, bx, bz, i);
   }

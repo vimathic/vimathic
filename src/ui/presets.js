@@ -34,8 +34,9 @@ import { startupState } from './startup-state.js';
 // written before them carries neither, applyState skips a field that is not
 // present, and both rest at values that reproduce the arithmetic those presets
 // were captured under.
+// `mirrors` likewise: nothing but KALEIDOSCOPE reads it, and it came with it.
 const PARAM_FIELDS = ['bassSens', 'trebleSens', 'amp', 'waveInt', 'bloom', 'colorIdx', 'bandDepth',
-                      'k0', 'k1', 'k2', 'k3', 'detail', 'phase'];
+                      'k0', 'k1', 'k2', 'k3', 'detail', 'phase', 'mirrors'];
 
 // FIX(#18, r2): the non-param fields applyState() reads. With PARAM_FIELDS this
 // defines "looks like a preset" for migratePreset(), so keep it in step with

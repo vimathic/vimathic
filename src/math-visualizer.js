@@ -62,6 +62,7 @@ import {
 } from './math-collections.js';
 import { BufferAttribute } from 'three';
 import { sideDirections, thinAxes, generateSidesField, sideChart } from './six-sides.js';
+import { mirrorFrame, generateMirrorField, mirrorChart } from './kaleidoscope.js';
 import { buildBandMap, buildBodyCurvature, buildVertexAreas, splatToLattice, ANALYSIS_GRID } from './band-map.js';
 import { BAND_PAN_TILT } from './audio.js';
 import { bodyOf } from './body.js';
@@ -783,7 +784,7 @@ export class MathVisualizer {
 
   /**
    * Switch deformation mode without changing the formula.
-   * @param {'surface'|'volume'|'collapse'|'sides'} mode
+   * @param {'surface'|'volume'|'collapse'|'sides'|'kaleido'} mode
    */
   setMode(mode) {
     if (mode === this._mode) return;
@@ -1064,7 +1065,7 @@ export class MathVisualizer {
       this._tickCollapse(time);
       return;
     }
-    if (this._mode === 'sides') {
+    if (this._mode === 'sides' || this._mode === 'kaleido') {
       this._tickSides(time);
       return;
     }
@@ -1201,10 +1202,10 @@ export class MathVisualizer {
     );
   }
 
-  /** Give the worker the body Collapse, Volume and 6 Sides evaluate at, once per
-   *  body; 6 Sides needs to know which way it faces as well. */
+  /** Give the worker the body those modes evaluate at, once per body; 6 Sides and
+   *  Kaleidoscope need to know which way it faces as well. */
   _tellWorkerBody() {
-    const sides = this._mode === 'sides' ? this._sides : null;
+    const sides = this._mode === 'sides' || this._mode === 'kaleido' ? this._sides : null;
     if (!this._workerReady || !this._worker ||
         (this._workerBody === this._basePositions && (!sides || this._workerSides === sides))) return;
     this._workerBody  = this._basePositions;
@@ -1214,7 +1215,8 @@ export class MathVisualizer {
 
   /**
    * 6 Sides tick: the active Surface formula shown from above, from below and
-   * from the four sides, each pushing straight out. See six-sides.js.
+   * from the four sides, each pushing straight out (six-sides.js). Kaleidoscope
+   * shares it all but the reading of the formula (kaleidoscope.js).
    */
   _tickSides(time) {
     if (!this._formulaFn || !this._basePositions || !this._sides) return;
@@ -1233,7 +1235,9 @@ export class MathVisualizer {
       this._sfStart = performance.now();
     }
 
-    const { dirs, thin, cap } = this._sides;
+    const { dirs, thin, cap, frame } = this._sides, mirrors = this.render.mirrors ?? 6, mode = this._mode;
+    // The rings are laid out by the rosette, and it has just changed.
+    if (mode === 'kaleido' && this._mirrorsShown !== mirrors) { this._mirrorsShown = mirrors; this._invalidateBandMap(); }
     // The first field on a new body is worked out here. The mesh has just been put
     // back bare, aField still holds the last mode's, and that pair stayed on screen
     // until the worker answered.
@@ -1241,28 +1245,31 @@ export class MathVisualizer {
     this._sidesShown = dirs;
     if (!first) {
       this._tellWorkerBody();
-      const asked = this._askWorker({ mode: 'sides', time: t, audioParams });
+      const asked = this._askWorker({ mode, mirrors, time: t, audioParams });
       if (asked === 'done') return;
       if (asked !== 'stalled' && this._frame % this._throttle !== 0) return;
     }
-    this._applySides(generateSidesField(this._formulaFn, audioParams, this._basePositions, dirs, thin, cap, t));
+    this._applySides(mode === 'kaleido'
+      ? generateMirrorField(this._formulaFn, audioParams, this._basePositions, dirs, thin, cap, frame, mirrors, t)
+      : generateSidesField(this._formulaFn, audioParams, this._basePositions, dirs, thin, cap, t));
     this._generation++;   // as in _tickSurface: an older answer must not follow this one
   }
 
   _applySides(push) {
-    applySidesField(bodyOf(this.render).geometry, this._mixSeam(push), this._basePositions, this._sides,
+    applySidesField(bodyOf(this.render).geometry, this._mixSeam(push), this._basePositions, this._sides, this._mode === 'kaleido',
                     this.render.U.uMorphProgress?.value ?? 1.0, this._bandLayer(), this._liveNormals());
   }
 
   /**
-   * Bring 6 SIDES in line with the mode and the body: which way every vertex
+   * Bring 6 SIDES and KALEIDOSCOPE in line with the mode and the body: which way every vertex
    * faces, for the tick above and, as an attribute, for the shader modes, which
    * are drawn while this object is inactive. Called where the mesh has just been
    * put back to its undisplaced self, so the normals read here are the body's.
    */
   _syncSides() {
-    const U = this.render.U, on = this._mode === 'sides';
-    if (U?.uSides) U.uSides.value = on ? 1 : 0;
+    const U = this.render.U, kind = { sides: 1, kaleido: 2 }[this._mode] ?? 0, on = kind > 0;
+    if (U?.uSides) U.uSides.value = kind;
+    this.render.bodyReading = null;
     const base = this._pristinePositions ?? this._basePositions;
     if (!on || !base) return;
     const geo = bodyOf(this.render).geometry, n = geo.attributes.position.count;
@@ -1276,11 +1283,13 @@ export class MathVisualizer {
       // others are asked with fewer probes, for this runs while the shape is flat
       // in the middle of a morph, and on a phone every pause there is seen.
       const r = Number.isFinite(this._pristineDepth) ? this._pristineDepth : medialRadius(base, dirs, 64) * 0.7;
-      this._sides = { dirs, thin: thinAxes(base), cap: Number.isFinite(r) ? Math.max(0.02, r) : 1e9 };
+      this._sides = { dirs, thin: thinAxes(base), cap: Number.isFinite(r) ? Math.max(0.02, r) : 1e9, frame: mirrorFrame(base) };
     }
-    const { dirs, thin, cap } = this._sides;
+    const { dirs, thin, cap, frame } = this._sides;
     if (geo.attributes.aSideN?.array !== dirs) geo.setAttribute('aSideN', new BufferAttribute(dirs, 3));
-    if (U?.uSideThin) { U.uSideThin.value.set(...thin); U.uSideCap.value = cap; }
+    if (U?.uSideThin) { U.uSideThin.value.set(...thin); U.uSideCap.value = cap; U.uMirror.value.set(...frame); }
+    // Where each vertex reads a shader mode, for that mode's band map.
+    this.render.bodyReading = { dirs, chart: (b, mirrors) => (kind === 2 ? mirrorChart(b, frame, mirrors) : sideChart(b, dirs, thin)) };
     this.render.shareLateAttributes?.();
   }
 
@@ -1626,9 +1635,9 @@ export class MathVisualizer {
     // and 0 is the shader path.
     const geo    = bodyOf(this.render)?.geometry;
     const hasFld = !!(geo?.attributes?.aField && pos && geo.attributes.aField.array.length === pos.count);
-    // 6 Sides writes aField as Surface does; Volume and Collapse colour by height.
+    // 6 Sides and Kaleidoscope write aField as Surface does; Volume and Collapse colour by height.
     u.value = (this.active && this._mode === 'surface' && based) ? (hasFld ? 2 : 1)
-            : (this.active && this._mode === 'sides' && hasFld) ? 2 : 0;
+            : (this.active && (this._mode === 'sides' || this._mode === 'kaleido') && hasFld) ? 2 : 0;
   }
 
   // ── Private — volume / collapse helpers ──────────────────────────────────
@@ -2265,8 +2274,12 @@ export class MathVisualizer {
           : generateCollapseAnalysisField(fn, P, ANALYSIS_GRID, BAND_MAP_REF_TIME);
       } else {
         field = generateSurfaceFromFormula(fn, P, ANALYSIS_GRID, FIELD_EXTENT, BAND_MAP_REF_TIME);
-        // 6 SIDES reads that same field, each vertex where its own side does.
-        if (mode === 'sides' && this._sides?.dirs.length === base.length) ({ ax, az } = sideChart(base, this._sides.dirs, this._sides.thin));
+        // 6 SIDES reads that same field, each vertex where its own side does, and
+        // KALEIDOSCOPE where its mirrors send it.
+        if (this._sides?.dirs.length === base.length) {
+          if (mode === 'sides') ({ ax, az } = sideChart(base, this._sides.dirs, this._sides.thin));
+          if (mode === 'kaleido') ({ ax, az } = mirrorChart(base, this._sides.frame, this.render.mirrors ?? 6));
+        }
       }
       // The SAME curvature array the shader was handed in aBodyK — measured
       // once in _capturePristine, spent twice. Two independent measurements of

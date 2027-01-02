@@ -38,3 +38,29 @@ for (const [name, value] of [['a formula', 'm:trigonometry:sinCos'], ['a shader 
     expect(errors).toEqual([]);
   });
 }
+
+test('KALEIDOSCOPE draws under both engines, and its slider is there only with it', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  await page.addInitScript(() => localStorage.setItem('vimathic_about_seen', '1'));
+  await page.goto('/');
+  await expect(page.locator('body > canvas')).toBeVisible();
+  const press = id => page.evaluate(i => document.getElementById(i).click(), id);
+  const mirrors = page.locator('#mirrors');
+  await expect(mirrors).toBeHidden();
+  await press('deform-kaleido');
+  await expect(mirrors).toBeVisible();
+  await mirrors.fill('9');
+  await expect(page.locator('#mirv')).toHaveText('9');
+  await page.waitForTimeout(2000);
+  await page.evaluate(() => { const s = document.getElementById('gpu-sel'); s.value = '12'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.waitForTimeout(2000);
+  await page.reload();
+  await expect(page.locator('#deform-kaleido')).toHaveClass(/active/);
+  await expect(mirrors).toBeVisible();
+  await expect(mirrors).toHaveValue('9');
+  await press('deform-surface');
+  await expect(mirrors).toBeHidden();
+  expect(errors).toEqual([]);
+});

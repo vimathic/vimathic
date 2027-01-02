@@ -2047,6 +2047,8 @@ export class RenderEngine {
     // The beat already nudges this line (`t = time + beatInt*0.3`); this is the
     // same nudge under a hand.
     this.formulaPhase = 0;
+    /** KALEIDOSCOPE: how many times the rosette repeats, PARAMS.mirrors. */
+    this.mirrors = 6;
 
     // ── GPU mesh + uniforms ───────────────────────────────────────────────────
     const gpuGeo = new THREE.PlaneGeometry(CFG.planeSize, CFG.planeSize, CFG.planeSegs, CFG.planeSegs);
@@ -2105,11 +2107,13 @@ export class RenderEngine {
                // The CPU path gets the same choice through MathVisualizer's
                // band map; this is the GPU half of one checkbox.
                uBandMode:     { value: 1   },
-               // DEFORM: 6 SIDES for the numbered modes; MathVisualizer owns the
-               // three (src/six-sides.js).
+               // DEFORM: 6 SIDES (1) and KALEIDOSCOPE (2) for the numbered modes;
+               // MathVisualizer owns them, PARAMS.mirrors the number of mirrors.
                uSides:        { value: 0   },
                uSideThin:     { value: new THREE.Vector3() },
                uSideCap:      { value: 1e9 },
+               uMirror:       { value: new THREE.Vector3(0, 0, 1) },
+               uMirrors:      { value: 6 },
                // Colour channel — which value the vertex program hands the ramp.
                // 0 = pos.y as written (GPU mode, and the Volume/Collapse CPU
                // modes, which have always coloured by base + displacement).
@@ -2329,6 +2333,7 @@ export class RenderEngine {
     // centred, which is the factor the lookup applied before stereo existed.
     if (this.U.uBandPan && audio.bandPan) this.U.uBandPan.value.set(audio.bandPan);
     if (this.U.uBandDepth) this.U.uBandDepth.value = audio.bandDepth ?? 0;
+    if (this.U.uMirrors) this.U.uMirrors.value = this.mirrors;
     if (this.U.uBandMode) this.U.uBandMode.value = audio.bandCharacter === false ? 0 : 1;
     // uCM is NOT updated here during a color crossfade — setColorSchemeAnimated()
     // manages uCM/uCMNext/uCMBlend directly.
@@ -2343,7 +2348,7 @@ export class RenderEngine {
     if (this._gpuModeWasShown && this.U.uBandDepth?.value > 0 && this.U.uBandMode?.value === 1) {
       (this._gpuBands ??= new GpuBandMap(this.renderer)).sync(
         bodyOf(this).geometry, this.U.uMode.value, this.U.uModeNext.value, this.U.uBandR.value,
-        this.U.uSides.value === 1 ? this.U.uSideThin.value.toArray() : null);
+        this.bodyReading ?? null, this.U.uSides.value === 2 ? this.mirrors : 0);
       this.shareLateAttributes();
     }
 

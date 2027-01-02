@@ -124,7 +124,7 @@ time, with 192 distinct formula systems across 12 mathematical domains.
 - **Mathematical variety as a variable.** Hägerhäll et al. (2008) showed
   that different fractal dimensions produce different EEG signatures. VIMATHIC
   provides 192 formula systems with widely varying mathematical properties,
-  plus configurable deformation modes (Surface / Volume / Collapse / 6 Sides) and the
+  plus configurable deformation modes (Surface / Volume / Collapse / 6 Sides / Kaleidoscope) and the
   post-processing the panel exposes — bloom strength, and the afterglow the
   smoke particle style brings in points mode. The interaction
   between mathematical structure and neurological response across this

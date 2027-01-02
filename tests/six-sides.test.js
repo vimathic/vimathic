@@ -94,7 +94,7 @@ describe('6 SIDES', () => {
     const { geo, base, dirs, thin, n } = cube();
     const field = new THREE.BufferAttribute(new Float32Array(n), 1); geo.setAttribute('aField', field);
     const rest = Float32Array.from(base), d = generateSidesField(() => 0.5, P, rest, dirs, thin);
-    applySidesField(geo, d, rest, { dirs, thin }, 1, null, false);
+    applySidesField(geo, d, rest, { dirs, thin }, false, 1, null, false);
     for (let i = 0; i < n; i++) assert.ok(field.array[i] > 0.45 && field.array[i] < 0.55, `${field.array[i]}`);
     const x = Math.max(...Array.from({ length: n }, (_, i) => geo.attributes.position.getX(i)));
     assert.ok(near(x, 3, 1e-3));
@@ -111,7 +111,7 @@ describe('6 SIDES in the app', () => {
     const geo = new THREE.BoxGeometry(5, 5, 5, 20, 20, 20), n = geo.attributes.position.count;
     for (const a of ['aField', 'aBand', 'aBandU']) geo.setAttribute(a, new THREE.BufferAttribute(new Float32Array(n), 1));
     const U = { uMathMode: { value: 0 }, uMorphProgress: { value: 1 }, uVHField: { value: 0 }, uBandR: { value: 3.5 },
-      uSides: { value: 0 }, uSideThin: { value: new THREE.Vector3() }, uSideCap: { value: 1e9 } };
+      uSides: { value: 0 }, uSideThin: { value: new THREE.Vector3() }, uSideCap: { value: 1e9 }, uMirror: { value: new THREE.Vector3() } };
     const render = { U, gpuMesh: { geometry: geo }, modelMeshes: [], vizMode: 'surface', formulaDetail: 0.5, formulaPhase: 0, shareLateAttributes() { this.shared = (this.shared ?? 0) + 1; } };
     const mv = new MathVisualizer(render, { amp: 0.7, waveInt: 1, bass: 0, mid: 0, treble: 0, beatInt: 0 });
     mv._throttle = 1;
